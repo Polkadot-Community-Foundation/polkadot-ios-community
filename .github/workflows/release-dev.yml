@@ -4,6 +4,10 @@ name: Release (Dev)
 # (io.pcf.polkadotapp.devnet), tags the commit `devnet/<YYYY-MM-DD>.<n>` and hands the build to the
 # external TestFlight group behind `tester-distribution`. A dispatch on any other branch only
 # uploads the signed .ipa as a run artifact.
+# The `new-estate` lane builds the same app for another backend estate from the
+# `devnet-new-estate` environment, which names that estate's Firebase project. It is never tagged
+# or handed to the external group: on `devnet` it is uploaded to TestFlight for internal testers
+# only, behind `tester-distribution`.
 # Only the build number is stamped, from the run number. MARKETING_VERSION is bumped by hand,
 # because the first build of a new version waits for Beta App Review.
 # Upstream's distribution, nightly and release workflows are deleted on purpose (they publish
@@ -11,9 +15,21 @@ name: Release (Dev)
 
 on:
   workflow_dispatch:
+    inputs:
+      lane:
+        description: 'current = tagged and handed to the external TestFlight group; new-estate = build for the new estate, internal TestFlight testers only'
+        type: choice
+        default: current
+        options: [current, new-estate]
 
 permissions:
   contents: read
+
+env:
+  # `distribute` downloads the current lane's name, so it must not change.
+  IPA_ARTIFACT: ${{ inputs.lane == 'new-estate' && 'polkadot-ios-devnet-new-estate' || 'polkadot-ios-dev' }}
+  # The bundle the Dev configuration builds (polkadot-app.dev.xcconfig); the new-estate lane pins it.
+  DEVNET_BUNDLE_ID: io.pcf.polkadotapp.devnet
 
 # Never cancel: a half-finished TestFlight upload must complete.
 concurrency:
@@ -21,10 +37,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Builds and signs the .ipa; `distribute` hands it to testers.
+  # Builds and signs the .ipa; `distribute` or `upload-new-estate` hands it to testers.
   testflight:
     runs-on: macos-26
-    environment: devnet
+    # Secrets and variables keep the same names in both environments; a name an environment does not
+    # set falls back to the repository's.
+    environment: ${{ inputs.lane == 'new-estate' && 'devnet-new-estate' || 'devnet' }}
     env:
       RUN_IN_CI: 'true'   # the project's "Copy GoogleService-Info" build phase skips when set
       TRUAPI_CORE_REF: a2eef84214a983e99d530cc675c140de52cf7250   # @parity/truapi@0.31.0
@@ -66,6 +84,24 @@ jobs:
         env:
           GS_B64: ${{ secrets.GOOGLESERVICE_INFO_PLIST_DEVNET_BASE64 }}
         run: echo "$GS_B64" | base64 --decode > polkadot-app/GoogleService-Info.plist
+
+      # Environment secrets fall back to repository secrets of the same name, so a plist missing from
+      # devnet-new-estate would silently build against the current estate's Firebase project.
+      - name: Check the plist names the new estate's Firebase project
+        if: inputs.lane == 'new-estate'
+        env:
+          DEV_FIREBASE_PROJECT_ID: ${{ vars.DEV_FIREBASE_PROJECT_ID }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          [ -n "$DEV_FIREBASE_PROJECT_ID" ] || fail "Set DEV_FIREBASE_PROJECT_ID on the devnet-new-estate environment"
+          project="$(plutil -extract PROJECT_ID raw -o - polkadot-app/GoogleService-Info.plist)" \
+            || fail "GoogleService-Info.plist is not a plist with a PROJECT_ID"
+          [ "$project" = "$DEV_FIREBASE_PROJECT_ID" ] \
+            || fail "GoogleService-Info.plist is for project '$project', not DEV_FIREBASE_PROJECT_ID"
+          bundle="$(plutil -extract BUNDLE_ID raw -o - polkadot-app/GoogleService-Info.plist)" \
+            || fail "GoogleService-Info.plist has no BUNDLE_ID"
+          [ "$bundle" = "$DEVNET_BUNDLE_ID" ] \
+            || fail "GoogleService-Info.plist is for bundle '$bundle', not $DEVNET_BUNDLE_ID"
 
       # The in-Xcode "Generate Secrets" phase skips when RUN_IN_CI=true, so CI runs it here.
       - name: Generate build-time secrets
@@ -173,6 +209,33 @@ jobs:
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             archive
 
+      # The plist inside the app is the one Firebase reads at launch: it must name the new estate's
+      # project and the pinned bundle id, which the app must also have been built with.
+      - name: Check the archived app's Firebase configuration
+        if: inputs.lane == 'new-estate'
+        env:
+          DEV_FIREBASE_PROJECT_ID: ${{ vars.DEV_FIREBASE_PROJECT_ID }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          app=$(find build/polkadot-app.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -type d | head -1)
+          [ -n "$app" ] || fail "no .app in build/polkadot-app.xcarchive"
+          plist="$app/GoogleService-Info.plist"
+          [ -f "$plist" ] || fail "the archived app carries no GoogleService-Info.plist"
+
+          bundle="$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" \
+            || fail "the archived app has no CFBundleIdentifier"
+          project="$(plutil -extract PROJECT_ID raw -o - "$plist")" \
+            || fail "the archived app's GoogleService-Info.plist has no PROJECT_ID"
+          plist_bundle="$(plutil -extract BUNDLE_ID raw -o - "$plist")" \
+            || fail "the archived app's GoogleService-Info.plist has no BUNDLE_ID"
+          [ "$bundle" = "$DEVNET_BUNDLE_ID" ] \
+            || fail "the archived app is bundle '$bundle', not $DEVNET_BUNDLE_ID"
+          [ "$project" = "$DEV_FIREBASE_PROJECT_ID" ] \
+            || fail "the archived app's GoogleService-Info.plist is for project '$project', not DEV_FIREBASE_PROJECT_ID"
+          [ "$plist_bundle" = "$bundle" ] \
+            || fail "the archived app's GoogleService-Info.plist is for bundle '$plist_bundle', not '$bundle'"
+          echo "### New-estate build: \`$bundle\`, Firebase project = DEV_FIREBASE_PROJECT_ID" >> "$GITHUB_STEP_SUMMARY"
+
       # The checkout proves what was built; this proves what was linked. The core markers are
       # tracing span literals that first appear in the 0.31 core (truapi 0.31.0
       # rust/crates/truapi/src/host_core.rs, public_profile.rs, runtime/capabilities/expanded_card.rs).
@@ -240,7 +303,7 @@ jobs:
       - name: Upload .ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: polkadot-ios-dev
+          name: ${{ env.IPA_ARTIFACT }}
           path: hosts/ios/build/*.ipa
           if-no-files-found: warn
 
@@ -262,7 +325,7 @@ jobs:
   # approval gate below, so a rejected hand-off still records what was built.
   tag:
     needs: testflight
-    if: github.ref == 'refs/heads/devnet'
+    if: github.ref == 'refs/heads/devnet' && inputs.lane == 'current'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -290,7 +353,7 @@ jobs:
   # Hands the build to the external devnet TestFlight group after the `tester-distribution` approval.
   distribute:
     needs: [testflight, tag]
-    if: github.ref == 'refs/heads/devnet'
+    if: github.ref == 'refs/heads/devnet' && inputs.lane == 'current'
     runs-on: macos-26
     permissions:
       contents: write   # softprops/action-gh-release (release records) — the gate is the environment
@@ -371,3 +434,52 @@ jobs:
 
             This is a **devnet** build for testing only; state may be wiped. Found a
             problem? [Report it](https://github.com/Polkadot-Community-Foundation/products-devnet-issues/issues/new/choose).
+
+  # ---- TestFlight upload, new-estate lane — MANUAL APPROVAL GATE --------------------------
+  # Uploads after the `tester-distribution` approval, for internal testers only: no external group,
+  # so no Beta App Review and no public link. Internal groups that distribute automatically receive
+  # every processed build of the app, whichever lane built it.
+  upload-new-estate:
+    needs: testflight
+    if: github.ref == 'refs/heads/devnet' && inputs.lane == 'new-estate'
+    runs-on: macos-26
+    environment: tester-distribution
+    steps:
+      - name: Download the signed .ipa
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.IPA_ARTIFACT }}
+          path: build
+
+      - name: Install App Store Connect API key
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          KEY_B64: ${{ secrets.APP_STORE_CONNECT_KEY_CONTENT }}
+        run: |
+          mkdir -p ./private_keys ~/.appstoreconnect/private_keys
+          echo "$KEY_B64" | base64 --decode > "./private_keys/AuthKey_${KEY_ID}.p8"
+          cp "./private_keys/AuthKey_${KEY_ID}.p8" ~/.appstoreconnect/private_keys/
+
+      - name: Upload to TestFlight (internal testers only)
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          IPA=$(find build -maxdepth 1 -name '*.ipa' | head -1)
+          [ -n "$IPA" ] || { echo "::error::no .ipa in the build artifact"; exit 1; }
+          echo "Uploading $IPA"
+          jq -n \
+            --arg key_id "$KEY_ID" \
+            --arg issuer_id "$ISSUER_ID" \
+            --arg key "$(cat "./private_keys/AuthKey_${KEY_ID}.p8")" \
+            '{key_id: $key_id, issuer_id: $issuer_id, key: $key, in_house: false}' \
+            > asc_api_key.json
+          # --app_identifier: with a checkout, fastlane would read upstream's fastlane/Appfile instead.
+          fastlane pilot upload \
+            --api_key_path asc_api_key.json \
+            --app_identifier "$DEVNET_BUNDLE_ID" \
+            --app_platform ios \
+            --ipa "$IPA" \
+            --distribute_external false \
+            --changelog "Devnet build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA:0:7}), new-estate lane. Internal testing only."
+          echo "### Uploaded build ${GITHUB_RUN_NUMBER} to TestFlight for internal testers" >> "$GITHUB_STEP_SUMMARY"
