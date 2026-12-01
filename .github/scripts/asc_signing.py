@@ -382,8 +382,35 @@ def verify_signing() -> None:
     print("signing material verified: certificate live, profiles match it, entitlements granted")
 
 
+# Internal testing: READY_FOR_BETA_TESTING until the build is in an internal group (added by hand, or
+# by a group that receives every build), then IN_BETA_TESTING. Either is a good upload.
+INTERNAL_OK = {
+    "READY_FOR_BETA_TESTING": "ready for internal testing; no internal testers have it yet",
+    "IN_BETA_TESTING": "in internal testing",
+}
+# External testing: READY_FOR_BETA_SUBMISSION means "could be submitted", the resting state of a build
+# that was never submitted. The review and external testing states follow a submission; any other
+# state (processing, export compliance, expired, not applicable) is refused as unexpected here.
+EXTERNAL_OK = {"READY_FOR_BETA_SUBMISSION": "not submitted for Beta App Review"}
+EXTERNAL_SUBMITTED = {"WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_REJECTED", "BETA_APPROVED",
+                      "READY_FOR_BETA_TESTING", "IN_BETA_TESTING"}
+
+
+def shown(value) -> str:
+    """An API state as printed: the plain enum value, or its repr if it is anything else."""
+    return value if isinstance(value, str) and re.fullmatch(r"[A-Z_]{1,64}", value) else repr(value)
+
+
+def step_summary(lines: list[str]) -> None:
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+
+
 def check_distribution() -> None:
-    """After an upload: the build is there, internal testers have it, and nothing is in beta review."""
+    """After an upload: the build is on the app record and processed, ready for or in internal testing,
+    and not submitted for Beta App Review."""
     bundle = os.environ.get("BUNDLE_ID") or "io.pcf.polkadotapp"
     number, version = os.environ["BUILD_NUMBER"], os.environ.get("MARKETING_VERSION")
     s = session()
@@ -399,16 +426,24 @@ def check_distribution() -> None:
     build = builds[0]
     detail = get_all(s, f"{API}/v1/builds/{build['id']}/buildBetaDetail")
     attrs = detail[0].get("attributes", {}) if detail else {}
-    external = attrs.get("externalBuildState")
-    print(f"build {number} ({version or '?'}) is {build['attributes'].get('processingState')}, "
-          f"internal: {attrs.get('internalBuildState')}, external: {external}")
-    # READY_FOR_BETA_SUBMISSION means "could be submitted", which is the expected resting state:
-    # only an actual submission is a defect here.
-    if external in ("WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW"):
-        die(f"build {number} is in Beta App Review ({external}); this lane must never submit for review")
-    if attrs.get("internalBuildState") != "IN_BETA_TESTING":
-        die(f"build {number} is not in internal testing ({attrs.get('internalBuildState')})")
-    print("upload confirmed: in internal testing, not submitted for beta review")
+    processing = build["attributes"].get("processingState")
+    internal, external = attrs.get("internalBuildState"), attrs.get("externalBuildState")
+    label = f"build {number}" + (f" ({version})" if version else "")
+    p, i, e = shown(processing), shown(internal), shown(external)
+    print(f"{label} is {p}, internal: {i}, external: {e}")
+    step_summary([f"### TestFlight: {label}", "",
+                  f"- processing: `{p}`",
+                  f"- internal testing: `{i}`" + (f": {INTERNAL_OK[internal]}" if internal in INTERNAL_OK else ""),
+                  f"- external testing: `{e}`" + (f": {EXTERNAL_OK[external]}" if external in EXTERNAL_OK else "")])
+    if external in EXTERNAL_SUBMITTED:
+        die(f"{label} was submitted for Beta App Review (external: {e}); this lane must never submit for review")
+    if processing != "VALID":
+        die(f"{label} is {p}, not VALID")
+    if internal not in INTERNAL_OK:
+        die(f"{label} has internal state {i}, neither ready for nor in internal testing")
+    if external not in EXTERNAL_OK:
+        die(f"{label} has external state {e}, not READY_FOR_BETA_SUBMISSION; refusing an unexpected state")
+    print(f"upload confirmed: {INTERNAL_OK[internal]}; {EXTERNAL_OK[external]}")
 
 
 def runner_serials() -> set[int]:
