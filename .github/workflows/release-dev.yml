@@ -884,7 +884,8 @@ jobs:
             --changelog "Devnet build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA:0:7}), new-estate lane. Internal testing only."
           echo "### Uploaded build ${GITHUB_RUN_NUMBER} to TestFlight for internal testers" >> "$GITHUB_STEP_SUMMARY"
 
-      # The build is on the app record, in internal testing, and not submitted for Beta App Review.
+      # The build is on the app record and processed, ready for or in internal testing, and not
+      # submitted for Beta App Review. The step summary names the states found.
       - name: Check the upload
         run: |
           BUNDLE_ID="$DEVNET_BUNDLE_ID" BUILD_NUMBER="$GITHUB_RUN_NUMBER" \
