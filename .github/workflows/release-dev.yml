@@ -2,12 +2,14 @@ name: Release (Dev)
 
 # Devnet iOS release. A dispatch on `devnet` archives the Dev configuration
 # (io.pcf.polkadotapp.devnet), tags the commit `devnet/<YYYY-MM-DD>.<n>` and hands the build to the
-# external TestFlight group behind `tester-distribution`. A dispatch on any other branch only
-# uploads the signed .ipa as a run artifact.
-# The `new-estate` lane builds the same app for another backend estate from the
-# `devnet-new-estate` environment, which names that estate's Firebase project. It is never tagged
-# or handed to the external group: on `devnet` it is uploaded to TestFlight for internal testers
-# only, behind `tester-distribution`.
+# external TestFlight group behind `tester-distribution`. On the current lane, a dispatch on any
+# other branch only uploads the signed .ipa as a run artifact.
+# The `new-estate` lane builds the same app for another backend estate, unsigned, from the
+# `devnet-new-estate` environment, which names that estate's Firebase project. `sign-new-estate`
+# then signs it in `devnet-new-estate-signing`, the only job that can read the lane's devnet signing
+# material and the only one with an OIDC token; every run waits for that environment's approval. It
+# uploads to TestFlight for internal testers only; the lane is never tagged or handed to the external
+# group.
 # Only the build number is stamped, from the run number. MARKETING_VERSION is bumped by hand,
 # because the first build of a new version waits for Beta App Review.
 # Upstream's distribution, nightly and release workflows are deleted on purpose (they publish
@@ -26,8 +28,6 @@ permissions:
   contents: read
 
 env:
-  # `distribute` downloads the current lane's name, so it must not change.
-  IPA_ARTIFACT: ${{ inputs.lane == 'new-estate' && 'polkadot-ios-devnet-new-estate' || 'polkadot-ios-dev' }}
   # The bundle the Dev configuration builds (polkadot-app.dev.xcconfig); the new-estate lane pins it.
   DEVNET_BUNDLE_ID: io.pcf.polkadotapp.devnet
 
@@ -37,7 +37,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Builds and signs the .ipa; `distribute` or `upload-new-estate` hands it to testers.
+  # Builds the .ipa: signed on the current lane, where `distribute` hands it to testers; unsigned on
+  # the new-estate lane, for `sign-new-estate`. No OIDC token, so nothing that trusts this
+  # repository's tokens is reachable from the build.
   testflight:
     runs-on: macos-26
     # Secrets and variables keep the same names in both environments; a name an environment does not
@@ -55,10 +57,11 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: echo "SIGN_STARTED=$(date -u +%s)" >> "$GITHUB_ENV"
 
+      # Actions are pinned by commit.
       # The app builds inside the trinity-user-agents tree at TRUAPI_CORE_REF, as upstream builds it:
       # its packages take TrUAPIHost from ../../../.. and the core is compiled from that source.
       - name: Check out the TrUAPI core
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: paritytech/trinity-user-agents
           ref: ${{ env.TRUAPI_CORE_REF }}
@@ -68,12 +71,13 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: rm -rf hosts/ios
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: hosts/ios
+          persist-credentials: false
 
       - name: Select Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: '26.4.1'
 
@@ -111,6 +115,7 @@ jobs:
         run: ./Runscripts/generate_secrets.sh
 
       - name: Install App Store Connect API key
+        if: inputs.lane == 'current'
         id: asc
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
@@ -131,6 +136,7 @@ jobs:
 
       # Isolated venv, hashed lock, wheels only: nothing unpinned or built from source runs beside the key.
       - name: Install App Store Connect tooling
+        if: inputs.lane == 'current'
         env:
           PYTHON: ${{ steps.python.outputs.python-path }}
         run: |
@@ -173,6 +179,7 @@ jobs:
           exit $fail
 
       - name: Write ExportOptions.plist
+        if: inputs.lane == 'current'
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
@@ -187,6 +194,7 @@ jobs:
           EOF
 
       - name: Archive (Dev)
+        if: inputs.lane == 'current'
         env:
           # Also passed here in case the RUN_IN_CI guard in generate_secrets.sh is ever lifted.
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
@@ -206,6 +214,23 @@ jobs:
             -authenticationKeyIssuerID "$ISSUER_ID" \
             CODE_SIGN_STYLE=Automatic \
             DEVELOPMENT_TEAM="$TEAM_ID" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            archive
+
+      # The new-estate lane archives unsigned: this job holds no signing material and can request no
+      # token. sign-new-estate signs the result.
+      - name: Archive (Dev, unsigned)
+        if: inputs.lane == 'new-estate'
+        run: |
+          xcodebuild \
+            -project polkadot-app.xcodeproj \
+            -scheme polkadot-app \
+            -configuration Dev \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/polkadot-app.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             archive
 
@@ -290,6 +315,7 @@ jobs:
           fi
 
       - name: Export signed .ipa
+        if: inputs.lane == 'current'
         run: |
           xcodebuild -exportArchive \
             -archivePath build/polkadot-app.xcarchive \
@@ -301,16 +327,100 @@ jobs:
             -authenticationKeyIssuerID "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}"
 
       - name: Upload .ipa artifact
-        uses: actions/upload-artifact@v4
+        if: inputs.lane == 'current'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ${{ env.IPA_ARTIFACT }}
+          name: polkadot-ios-dev
           path: hosts/ios/build/*.ipa
           if-no-files-found: warn
+
+      # What sign-new-estate needs, and nothing that can sign: the unsigned app with the archive's
+      # SwiftSupport (an App Store upload needs it), the entitlements each target asks for with its
+      # build settings expanded (all but the team prefix, which only the signing material holds), and
+      # the bundle ids the app was built with. sign-new-estate checks all of it against its own pins.
+      - name: Package the unsigned build
+        if: inputs.lane == 'new-estate'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/unsigned"
+          rm -rf "$out" && mkdir -p "$out/ipa/Payload" "$out/entitlements"
+          app=$(find build/polkadot-app.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -type d)
+          [ "$(printf '%s\n' "$app" | grep -c .)" = 1 ] || { echo "::error::expected one .app in the archive"; exit 1; }
+          ditto "$app" "$out/ipa/Payload/$(basename "$app")"
+          if [ -d build/polkadot-app.xcarchive/SwiftSupport ]; then
+            ditto build/polkadot-app.xcarchive/SwiftSupport "$out/ipa/SwiftSupport"
+          fi
+          for target in polkadot-app NotificationServiceExtension; do
+            xcodebuild -project polkadot-app.xcodeproj -target "$target" -configuration Dev -showBuildSettings \
+              -disableAutomaticPackageResolution > "$RUNNER_TEMP/settings-$target.raw" 2> "$RUNNER_TEMP/settings-$target.err" \
+              || { cat "$RUNNER_TEMP/settings-$target.err"; echo "::error::could not read the $target build settings"; exit 1; }
+            sed -e 's/^[[:space:]]*//' "$RUNNER_TEMP/settings-$target.raw" > "$RUNNER_TEMP/settings-$target.txt"
+          done
+          python3 - "$out" "$RUNNER_TEMP" <<'PY'
+          import json, os, plistlib, re, sys
+          out, tmp = sys.argv[1], sys.argv[2]
+          # Only the signing material knows the team, so these two stay for the signing job.
+          keep = {"AppIdentifierPrefix", "TeamIdentifierPrefix"}
+
+          def settings(target):
+              found = {}
+              with open(os.path.join(tmp, f"settings-{target}.txt")) as f:
+                  for line in f:
+                      if " = " in line:
+                          key, value = line.rstrip("\n").split(" = ", 1)
+                          found.setdefault(key, value)
+              return found
+
+          def expand(value, s):
+              if isinstance(value, list):
+                  return [expand(v, s) for v in value]
+              if not isinstance(value, str):
+                  return value
+              for _ in range(5):
+                  new = re.sub(r"\$[({](\w+)[)}]", lambda m: m.group(0) if m.group(1) in keep else s[m.group(1)], value)
+                  if new == value:
+                      return value
+                  value = new
+              sys.exit(f"::error::{value!r} does not settle after five expansions")
+
+          bundles = {}
+          for name, target in (("app", "polkadot-app"), ("extension", "NotificationServiceExtension")):
+              s = settings(target)
+              bundles[name] = s["PRODUCT_BUNDLE_IDENTIFIER"]
+              path = s["CODE_SIGN_ENTITLEMENTS"]
+              with open(path if os.path.isabs(path) else os.path.join(s["PROJECT_DIR"], path), "rb") as f:
+                  asked = plistlib.load(f)
+              try:
+                  expanded = {k: expand(v, s) for k, v in asked.items()}
+              except KeyError as e:
+                  sys.exit(f"::error::{target}: the entitlements name a build setting that is not set: {e}")
+              if name == "app":
+                  # App Store profiles grant the production push environment only.
+                  expanded["aps-environment"] = "production"
+              with open(os.path.join(out, "entitlements", f"{name}.plist"), "wb") as f:
+                  plistlib.dump(expanded, f)
+              print(f"{name}: {bundles[name]}: " + ", ".join(sorted(expanded)))
+          with open(os.path.join(out, "manifest.json"), "w") as f:
+              json.dump({"bundles": bundles}, f)
+          PY
+          (cd "$out/ipa" && zip -qry ../polkadot-app-unsigned.ipa .)
+          rm -rf "$out/ipa"
+          ls -l "$out" "$out/entitlements"
+
+      - name: Upload the unsigned build
+        if: inputs.lane == 'new-estate'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: polkadot-ios-devnet-new-estate-unsigned
+          path: ${{ runner.temp }}/unsigned
+          # Long enough for the signing approval to wait overnight; the build is not secret.
+          retention-days: 3
+          if-no-files-found: error
 
       # Automatic signing on a fresh runner creates a certificate every run; revoke the ones
       # this runner created so the team account never fills up. Runs even when signing failed.
       - name: Revoke certificates created by this runner
-        if: always()
+        if: always() && inputs.lane == 'current'
         timeout-minutes: 10
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
@@ -319,6 +429,483 @@ jobs:
         run: |
           [ -x "$RUNNER_TEMP/ascenv/bin/python" ] || { echo "tooling was never installed; nothing to revoke"; exit 0; }
           "$RUNNER_TEMP/ascenv/bin/python" .github/scripts/asc_signing.py revoke-runner-certs
+
+  # ---- Signing, new-estate lane — MANUAL APPROVAL GATE ------------------------------------------
+  # The only job that can read the lane's devnet signing material (an App Store Connect key, an Apple
+  # Distribution .p12 and two App Store profiles, in Secret Manager) and the only one that can request
+  # an OIDC token: the identity that reads the material trusts only this job, in
+  # devnet-new-estate-signing, on devnet. Every step here can request that token, so whatever runs in
+  # this job can reach the material. It builds no app code (only the native extensions of fastlane's
+  # gems compile here) and checks out only .github/scripts. The build job's output is untrusted input
+  # here: it is unpacked against an allowlist, refusing links and anything outside the expected names,
+  # and signed only with the entitlements pinned below. The keychain is deleted once the build is
+  # signed and checked, the rest of the material when the job ends.
+  sign-new-estate:
+    needs: testflight
+    if: github.ref == 'refs/heads/devnet' && inputs.lane == 'new-estate'
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: devnet-new-estate-signing
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DEVNET_EXTENSION_BUNDLE_ID: io.pcf.polkadotapp.devnet.NotificationServiceExtension
+      DEVNET_APP_NAME: polkadot-app.app
+      # The entitlements this lane signs with, besides the identity keys of each App Store profile
+      # ({team} is the signing team). The build must ask for exactly these, so that it cannot pick
+      # other values the profiles' wildcards would allow, such as another app's keychain group.
+      PINNED_ENTITLEMENTS: >-
+        {"app": {"aps-environment": "production",
+        "com.apple.developer.associated-domains": ["applinks:dot.li", "applinks:*.dot.li", "applinks:paseo.li", "applinks:*.paseo.li"],
+        "com.apple.developer.devicecheck.appattest-environment": "production",
+        "com.apple.security.application-groups": ["group.pcf.polkadotapp.devnet"],
+        "keychain-access-groups": ["{team}.io.pcf.polkadotapp.devnet"]},
+        "extension": {"com.apple.security.application-groups": ["group.pcf.polkadotapp.devnet"],
+        "keychain-access-groups": ["{team}.io.pcf.polkadotapp.devnet"]}}
+    steps:
+      # The values come from devnet-new-estate-signing only: the repository defines none of these
+      # names, so nothing falls back.
+      - name: Require the signing configuration
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          IOS_SIGNING_SERVICE_ACCOUNT: ${{ vars.IOS_SIGNING_SERVICE_ACCOUNT }}
+          IOS_SIGNING_SECRET: ${{ vars.IOS_SIGNING_SECRET }}
+        run: |
+          missing=''
+          for name in GCP_WORKLOAD_IDENTITY_PROVIDER IOS_SIGNING_SERVICE_ACCOUNT IOS_SIGNING_SECRET; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::missing devnet-new-estate-signing variables:$missing"
+            exit 1
+          fi
+          echo "SIGN_STARTED=$(date -u +%s)" >> "$GITHUB_ENV"
+
+      # The signing helper and its locked dependencies, from the dispatched commit, and nothing else
+      # (no cone mode, so no top-level files either).
+      - name: Check out the signing helper
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # Kept compressed: this job unpacks it itself, against an allowlist.
+      - name: Download the unsigned build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: polkadot-ios-devnet-new-estate-unsigned
+          path: ${{ runner.temp }}/download
+          skip-decompress: true
+
+      # The lock holds wheels only, so the interpreter is pinned rather than taken from the image,
+      # whose default python3 moves between image releases.
+      - name: Select Python for the signing tooling
+        id: python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.14'
+
+      # Isolated venv, hashed lock, wheels only: every package of the Python tooling is pinned by hash
+      # and none is built from source. The interpreter is setup-python's, pinned by version only.
+      - name: Install App Store Connect tooling
+        env:
+          PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          "$PYTHON" -m venv "$RUNNER_TEMP/ascenv"
+          "$RUNNER_TEMP/ascenv/bin/pip" install --quiet --require-hashes --no-deps --only-binary :all: \
+            -r .github/scripts/requirements-asc.txt
+
+      # fastlane, for the upload. Ruby comes from setup-ruby's prebuilt archive, pinned by version only,
+      # not by hash. Bundler is installed from its gem once that matches its checksum in
+      # .github/scripts/pilot/Gemfile.lock; fastlane and every gem it needs come from that lock, whose
+      # sha256 checksums Bundler checks on install, and their native extensions compile here. All of
+      # it is installed before the signing material is loaded, with no cache, so nothing restored from
+      # another run takes its place.
+      - name: Set up Ruby for the upload
+        uses: ruby/setup-ruby@a0102e0972be65f351c307e2d64b9314a57c8073 # v1.324.0
+        with:
+          ruby-version: '3.3.12'
+          bundler: none
+          bundler-cache: false
+
+      - name: Install Bundler
+        env:
+          LOCK: .github/scripts/pilot/Gemfile.lock
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          version=$(sed -n '/^BUNDLED WITH$/{n;s/^  //p;}' "$LOCK")
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || fail "no Bundler version in $LOCK"
+          want=$({ grep -F "  bundler ($version) sha256=" "$LOCK" || true; } |
+            sed -n 's/^  bundler ([^)]*) sha256=\([0-9a-f]\{64\}\)$/\1/p')
+          [ -n "$want" ] || fail "no checksum for Bundler $version in $LOCK"
+          dir="$RUNNER_TEMP/bundler-gem"
+          mkdir -p "$dir"
+          (cd "$dir" && gem fetch bundler --version "$version")
+          got=$(shasum -a 256 "$dir/bundler-$version.gem" | cut -d' ' -f1)
+          [ "$got" = "$want" ] || fail "bundler-$version.gem does not match its checksum in $LOCK"
+          gem install --local --no-document "$dir/bundler-$version.gem"
+          case "$(bundle --version)" in "$version" | "Bundler version $version") ;; *) fail "bundle is not Bundler $version" ;; esac
+
+      - name: Install fastlane
+        env:
+          BUNDLE_GEMFILE: ${{ github.workspace }}/.github/scripts/pilot/Gemfile
+          BUNDLE_FROZEN: 'true'
+          BUNDLE_PATH: ${{ runner.temp }}/pilot-gems
+        run: bundle install
+
+      # Exactly these four regular files, written by name: no path from the archive is used.
+      - name: Unpack the unsigned build
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/ascenv/bin/python" -I - "$RUNNER_TEMP/download" "$RUNNER_TEMP/unsigned" <<'PY'
+          import os, stat, sys, zipfile
+          src, dst = sys.argv[1], sys.argv[2]
+          allowed = {"polkadot-app-unsigned.ipa", "manifest.json", "entitlements/app.plist", "entitlements/extension.plist"}
+
+          def die(msg):
+              print(f"::error::{msg}")
+              sys.exit(1)
+
+          found = [os.path.join(src, n) for n in os.listdir(src)]
+          if len(found) != 1 or not stat.S_ISREG(os.lstat(found[0]).st_mode):
+              die(f"expected exactly one downloaded archive, found {len(found)}")
+          with zipfile.ZipFile(found[0]) as z:
+              members = {i.filename: i for i in z.infolist() if not i.filename.endswith("/")}
+              if set(members) != allowed:
+                  die(f"the build's archive holds {sorted(members)}, not {sorted(allowed)}")
+              os.makedirs(os.path.join(dst, "entitlements"), mode=0o700)
+              for name, info in members.items():
+                  kind = stat.S_IFMT(info.external_attr >> 16)
+                  if kind not in (0, stat.S_IFREG):
+                      die(f"{name} is not a regular file")
+                  fd = os.open(os.path.join(dst, *name.split("/")), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                  with os.fdopen(fd, "wb") as out, z.open(info) as data:
+                      out.write(data.read())
+          print("unpacked: " + ", ".join(sorted(allowed)))
+          PY
+
+      # Unpacked from the untrusted .ipa by this job's own code, before any signing material is loaded:
+      # only Payload/<the pinned app> and SwiftSupport/, regular files and directories only, no link, no
+      # absolute or parent path. Then the shape is checked: the pinned bundle ids, one extension, no
+      # profile yet, and Swift libraries in SwiftSupport for each one the app embeds, signed under
+      # Apple's root.
+      - name: Unpack and check the app
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          work="$RUNNER_TEMP/resign"
+          rm -rf "$work"
+          "$RUNNER_TEMP/ascenv/bin/python" -I - "$RUNNER_TEMP/unsigned/polkadot-app-unsigned.ipa" "$work" "$DEVNET_APP_NAME" <<'PY'
+          import os, stat, sys, zipfile
+          ipa, dst, app = sys.argv[1], sys.argv[2], sys.argv[3]
+
+          def die(msg):
+              print(f"::error::{msg}")
+              sys.exit(1)
+
+          os.makedirs(dst, mode=0o700)
+          with zipfile.ZipFile(ipa) as z:
+              for info in z.infolist():
+                  parts = info.filename.rstrip("/").split("/")
+                  if any(ord(c) < 32 or ord(c) == 127 for c in info.filename):
+                      die(f"control character in a name in the build: {info.filename!r}")
+                  if info.filename.startswith("/") or "\\" in info.filename or any(p in ("", ".", "..") for p in parts):
+                      die(f"unsafe path in the build: {info.filename!r}")
+                  if not ((parts[0] == "Payload" and len(parts) > 1 and parts[1] == app)
+                          or (parts[0] == "SwiftSupport" and (len(parts) == 1 or parts[1] == "iphoneos"))
+                          or info.filename in ("Payload/", "SwiftSupport/")):
+                      die(f"unexpected entry in the build: {info.filename!r}")
+                  if "embedded.mobileprovision" in (q.lower() for q in parts):
+                      die(f"the unsigned build already holds a profile: {info.filename!r}")
+                  mode = info.external_attr >> 16
+                  kind = stat.S_IFMT(mode)
+                  path = os.path.join(dst, *parts)
+                  if info.is_dir() and kind in (0, stat.S_IFDIR):
+                      os.makedirs(path, mode=0o755, exist_ok=True)
+                      continue
+                  if kind not in (0, stat.S_IFREG):
+                      die(f"not a regular file in the build: {info.filename!r}")
+                  os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
+                  fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o755 if mode & 0o111 else 0o644)
+                  with os.fdopen(fd, "wb") as out, z.open(info) as data:
+                      while chunk := data.read(1 << 20):
+                          out.write(chunk)
+          PY
+          app="$work/Payload/$DEVNET_APP_NAME"
+          [ -d "$app" ] || fail "no $DEVNET_APP_NAME in the build"
+          ext="$app/PlugIns/NotificationServiceExtension.appex"
+          [ -d "$ext" ] || fail "no NotificationServiceExtension.appex in the build"
+          [ "$(find "$app/PlugIns" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] || fail "unexpected bundles in PlugIns"
+          [ "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" = "$DEVNET_BUNDLE_ID" ] || fail "the app's bundle id is not $DEVNET_BUNDLE_ID"
+          [ "$(plutil -extract CFBundleIdentifier raw -o - "$ext/Info.plist")" = "$DEVNET_EXTENSION_BUNDLE_ID" ] || fail "the extension's bundle id is not $DEVNET_EXTENSION_BUNDLE_ID"
+          # The profiles are copied to these paths later: nothing may already be there, in any case.
+          for bundle in "$app" "$ext"; do
+            [ ! -e "$bundle/embedded.mobileprovision" ] || fail "the unsigned build already holds a profile in $(basename "$bundle")"
+          done
+          # Each Swift library the app embeds has its copy in SwiftSupport/iphoneos, signed under Apple's
+          # root, as App Store Connect requires, and nothing else is there. SwiftSupport keeps Apple's
+          # signatures.
+          swift_libs=''
+          [ -d "$app/Frameworks" ] && swift_libs=$(find "$app/Frameworks" -maxdepth 1 -name 'libswift*.dylib' -exec basename {} \; | sort)
+          support=''
+          [ -d "$work/SwiftSupport" ] && support=$(find "$work/SwiftSupport" -type f -exec basename {} \; | sort)
+          [ "$swift_libs" = "$support" ] || fail "SwiftSupport ($support) does not match the app's Swift libraries ($swift_libs)"
+          [ ! -d "$work/SwiftSupport" ] || [ -n "$support" ] || fail "SwiftSupport is empty"
+          if [ -d "$work/SwiftSupport" ]; then
+            find "$work/SwiftSupport" -type f -print0 | while IFS= read -r -d '' lib; do
+              codesign --verify --strict -R='anchor apple generic' "$lib" || fail "SwiftSupport: $(basename "$lib") is not signed under Apple's root"
+            done
+          fi
+          echo "the build: $DEVNET_APP_NAME, its extension, Swift libraries: ${swift_libs:-none}"
+
+      - name: Authenticate as the iOS devnet signing identity
+        id: signer-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.IOS_SIGNING_SERVICE_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+
+      # Masks the ids, writes the key, certificate and profiles under $RUNNER_TEMP/asc (0600), installs
+      # the profiles, and exports their paths, the ids and the profile names to later steps.
+      - name: Load the signing material
+        env:
+          GCP_ACCESS_TOKEN: ${{ steps.signer-auth.outputs.access_token }}
+          IOS_SIGNING_SECRET: ${{ vars.IOS_SIGNING_SECRET }}
+        run: |
+          "$RUNNER_TEMP/ascenv/bin/python" .github/scripts/asc_signing.py load-signing-material
+
+      # codesign signs only from a keychain: import the certificate into a temporary one, deleted once
+      # the signed .ipa is checked. The runner's default keychain is not touched.
+      - name: Import the distribution certificate
+        run: |
+          set -euo pipefail
+          [ -n "${P12_PATH:-}" ] || { echo "::error::no distribution certificate in the signing material"; exit 1; }
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          # Exported first, so that the cleanup finds the keychain even if a later command fails.
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$P12_PATH" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # The key is in the keychain now: its file and passphrase are no longer needed.
+          rm -f "$P12_PATH"
+          echo "P12_PASSWORD=" >> "$GITHUB_ENV"
+          identity=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep 'Apple Distribution' | head -1 || true)
+          [ -n "$identity" ] || { echo "::error::no Apple Distribution identity in the imported certificate"; exit 1; }
+          echo "SIGNING_HASH=$(awk '{print $2}' <<< "$identity")" >> "$GITHUB_ENV"
+          echo "signing identity: ${identity#*\"}"
+
+      # Fails in seconds: key accepted and the app record visible.
+      - name: Preflight App Store Connect
+        run: |
+          BUNDLE_ID="$DEVNET_BUNDLE_ID" "$RUNNER_TEMP/ascenv/bin/python" .github/scripts/asc_signing.py preflight
+
+      # Each bundle is signed with the pinned entitlements (with this team's prefix) plus the identity
+      # keys of its App Store profile, as Xcode adds them for distribution. The build must have asked for
+      # exactly the pinned entitlements and been built for the pinned bundle ids; macOS-only keys it
+      # asks for are dropped. verify-signing then checks every value against the profile.
+      - name: Prepare the entitlements
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/ascenv/bin/python" -I - <<'PY'
+          import json, os, plistlib, sys
+          tmp, team = os.environ["RUNNER_TEMP"], os.environ["TEAM_ID"]
+          src = os.path.join(tmp, "unsigned")
+          want = {"app": os.environ["DEVNET_BUNDLE_ID"], "extension": os.environ["DEVNET_EXTENSION_BUNDLE_ID"]}
+          pinned = json.loads(os.environ["PINNED_ENTITLEMENTS"].replace("{team}", team))
+
+          def die(msg):
+              print(f"::error::{msg}")
+              sys.exit(1)
+
+          with open(os.path.join(src, "manifest.json")) as f:
+              built = json.load(f).get("bundles")
+          if built != want:
+              die("the build's bundle ids are not the pinned ones")
+
+          def granted(path):
+              with open(path, "rb") as f:
+                  raw = f.read()
+              start, end = raw.find(b"<?xml"), raw.find(b"</plist>")
+              return plistlib.loads(raw[start:end + len(b"</plist>")])["Entitlements"]
+
+          def with_team(value):
+              if isinstance(value, list):
+                  return [with_team(v) for v in value]
+              if isinstance(value, str):
+                  return value.replace("$(AppIdentifierPrefix)", f"{team}.").replace("$(TeamIdentifierPrefix)", f"{team}.")
+              return value
+
+          identity_keys = ("application-identifier", "com.apple.developer.team-identifier", "get-task-allow", "beta-reports-active")
+          macos_only = ("com.apple.security.app-sandbox", "com.apple.security.files")
+          os.makedirs(os.path.join(tmp, "entitlements"), exist_ok=True)
+          for name, profile in (("app", "PROFILE_APP_PATH"), ("extension", "PROFILE_EXTENSION_PATH")):
+              grant = granted(os.environ[profile])
+              if grant.get("application-identifier") != f"{team}.{want[name]}":
+                  die(f"{name}: the profile is not for {want[name]}")
+              with open(os.path.join(src, "entitlements", f"{name}.plist"), "rb") as f:
+                  asked = plistlib.load(f)
+              if not isinstance(asked, dict):
+                  die(f"{name}: the build's entitlements are not a dictionary")
+              asked = {k: with_team(v) for k, v in asked.items() if not k.startswith(macos_only)}
+              if asked != pinned[name]:
+                  die(f"{name}: the build asks for entitlements other than the pinned ones: {sorted(set(asked) ^ set(pinned[name])) or 'different values'}")
+              final = {k: grant[k] for k in identity_keys if k in grant}
+              for key, value in pinned[name].items():
+                  if key not in grant:
+                      die(f"{name}: {key} is not granted by the profile")
+                  final[key] = value
+              with open(os.path.join(tmp, "entitlements", f"{name}.plist"), "wb") as f:
+                  plistlib.dump(final, f)
+              print(f"{name}: " + ", ".join(sorted(final)))
+          PY
+
+      # The certificate is live, each profile embeds it, and every entitlement is granted.
+      - name: Verify the signing material
+        env:
+          APP_ENTITLEMENTS: ${{ runner.temp }}/entitlements/app.plist
+          EXTENSION_ENTITLEMENTS: ${{ runner.temp }}/entitlements/extension.plist
+        run: |
+          "$RUNNER_TEMP/ascenv/bin/python" .github/scripts/asc_signing.py verify-signing
+
+      # Signed inside out, as Xcode signs: the embedded frameworks and libraries (no entitlements), the
+      # extension, then the app, each with its App Store profile embedded and its entitlements.
+      # SwiftSupport keeps Apple's own signatures, as an Xcode export does.
+      - name: Sign the build
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/resign"
+          app="$work/Payload/$DEVNET_APP_NAME"
+          ext="$app/PlugIns/NotificationServiceExtension.appex"
+          sign() { codesign --force --sign "$SIGNING_HASH" --keychain "$KEYCHAIN" --timestamp=none "$@"; }
+          for bundle in "$ext" "$app"; do
+            [ -d "$bundle/Frameworks" ] || continue
+            find "$bundle/Frameworks" -mindepth 1 -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 |
+              while IFS= read -r -d '' code; do sign "$code"; done
+          done
+          cp "$PROFILE_EXTENSION_PATH" "$ext/embedded.mobileprovision"
+          sign --generate-entitlement-der --entitlements "$RUNNER_TEMP/entitlements/extension.plist" "$ext"
+          cp "$PROFILE_APP_PATH" "$app/embedded.mobileprovision"
+          sign --options runtime --generate-entitlement-der --entitlements "$RUNNER_TEMP/entitlements/app.plist" "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          parts=(Payload)
+          [ -d "$work/SwiftSupport" ] && parts+=(SwiftSupport)
+          (cd "$work" && zip -qry "$RUNNER_TEMP/polkadot-app.ipa" "${parts[@]}")
+          echo "IPA=$RUNNER_TEMP/polkadot-app.ipa" >> "$GITHUB_ENV"
+
+      - name: Verify the signed .ipa
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          app="$RUNNER_TEMP/resign/Payload/$DEVNET_APP_NAME"
+          id=$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")
+          num=$(plutil -extract CFBundleVersion raw -o - "$app/Info.plist")
+          for pair in "app:$app" "extension:$app/PlugIns/NotificationServiceExtension.appex"; do
+            name=${pair%%:*}
+            codesign -d --entitlements :- "${pair#*:}" > "$RUNNER_TEMP/signed-$name.plist" 2>/dev/null
+            "$RUNNER_TEMP/ascenv/bin/python" -I -c 'import plistlib, sys; a, b = (plistlib.load(open(p, "rb")) for p in sys.argv[1:]); sys.exit(a != b)' \
+              "$RUNNER_TEMP/signed-$name.plist" "$RUNNER_TEMP/entitlements/$name.plist" \
+              || fail "$name: the signed entitlements differ from the prepared ones"
+          done
+          aps=$(plutil -extract aps-environment raw -o - "$RUNNER_TEMP/signed-app.plist" 2>/dev/null || echo '<none>')
+          team=$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+          [ "$id" = "$DEVNET_BUNDLE_ID" ] || fail "the signed bundle id is not $DEVNET_BUNDLE_ID"
+          [ "$num" = "$GITHUB_RUN_NUMBER" ] || fail "CFBundleVersion is not the run number $GITHUB_RUN_NUMBER"
+          [ "$aps" = production ] || fail "aps-environment is not production; TestFlight builds register with production APNs"
+          [ "$team" = "$TEAM_ID" ] || fail "the signature's team is not the signing material's"
+          {
+            echo "### Signed new-estate build"
+            echo '```'
+            echo "bundle id       $id"
+            echo "build           $num"
+            echo "aps-environment $aps"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The build is signed and checked: the keychain goes before fastlane runs, so the signing identity
+      # is no longer usable on the runner. The App Store Connect key stays for the upload and its
+      # check. The job's token could still fetch the signing material again, so this narrows the
+      # exposure only.
+      - name: Remove the signing keychain
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          security delete-keychain "$KEYCHAIN"
+          for f in "${KEYCHAIN%-db}"*; do
+            [ ! -e "$f" ] || fail "signing keychain file still present: $f"
+          done
+          keychains=$(security list-keychains -d user)
+          case "$keychains" in *"$KEYCHAIN"*) fail "the signing keychain is still in the search list" ;; esac
+          # Valid or not: any identity with this hash still listed fails the step.
+          identities=$(security find-identity -p codesigning)
+          case "$identities" in *"$SIGNING_HASH"*) fail "the signing identity is still listed" ;; esac
+          echo "KEYCHAIN=" >> "$GITHUB_ENV"
+
+      # Internal testers only: no --distribute_external and no groups, so no Beta App Review and no
+      # public link. Internal groups that distribute automatically receive every processed build of the
+      # app, whichever lane built it. Run outside any checkout, so fastlane finds no Appfile or
+      # Fastfile; its Gemfile is the pinned one, which loads no plugins. The API key JSON embeds the
+      # private key, so it lives beside it and goes with it.
+      - name: Upload to TestFlight (internal testers only)
+        working-directory: ${{ runner.temp }}
+        env:
+          BUNDLE_GEMFILE: ${{ github.workspace }}/.github/scripts/pilot/Gemfile
+          BUNDLE_FROZEN: 'true'
+          BUNDLE_PATH: ${{ runner.temp }}/pilot-gems
+          FASTLANE_OPT_OUT_USAGE: 'YES'
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+        run: |
+          set -euo pipefail
+          api_key="$RUNNER_TEMP/asc/api_key.json"
+          (
+            umask 077
+            jq -n \
+              --arg key_id "$ASC_KEY_ID" \
+              --arg issuer_id "$ASC_ISSUER_ID" \
+              --rawfile key "$ASC_KEY_PATH" \
+              '{key_id: $key_id, issuer_id: $issuer_id, key: $key, in_house: false}' \
+              > "$api_key"
+          )
+          bundle exec fastlane pilot upload \
+            --api_key_path "$api_key" \
+            --app_identifier "$DEVNET_BUNDLE_ID" \
+            --app_platform ios \
+            --ipa "$IPA" \
+            --distribute_external false \
+            --changelog "Devnet build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA:0:7}), new-estate lane. Internal testing only."
+          echo "### Uploaded build ${GITHUB_RUN_NUMBER} to TestFlight for internal testers" >> "$GITHUB_STEP_SUMMARY"
+
+      # The build is on the app record, in internal testing, and not submitted for Beta App Review.
+      - name: Check the upload
+        run: |
+          BUNDLE_ID="$DEVNET_BUNDLE_ID" BUILD_NUMBER="$GITHUB_RUN_NUMBER" \
+            "$RUNNER_TEMP/ascenv/bin/python" .github/scripts/asc_signing.py check-distribution
+
+      # A keychain a failed run left goes first, and nothing here stops on an error: every removal is
+      # attempted.
+      - name: Remove the signing material
+        if: always()
+        run: |
+          set +e
+          if [ -n "${KEYCHAIN:-}" ]; then
+            security delete-keychain "$KEYCHAIN" 2>/dev/null || echo "::warning::could not delete the signing keychain"
+          fi
+          rm -f ~/Library/MobileDevice/Provisioning\ Profiles/*.mobileprovision
+          for d in asc resign entitlements unsigned download; do
+            [ -e "$RUNNER_TEMP/$d" ] && chmod -R u+rwX "$RUNNER_TEMP/$d"
+            rm -rf "${RUNNER_TEMP:?}/$d"
+          done
+          rm -f "$RUNNER_TEMP/polkadot-app.ipa" "$RUNNER_TEMP"/signed-*.plist
+          exit 0
 
   # ---- Tag — devnet branch only -----------------------------------------------------------
   # The build creates the tag: every devnet release tags the commit it built, before the
@@ -434,52 +1021,3 @@ jobs:
 
             This is a **devnet** build for testing only; state may be wiped. Found a
             problem? [Report it](https://github.com/Polkadot-Community-Foundation/products-devnet-issues/issues/new/choose).
-
-  # ---- TestFlight upload, new-estate lane — MANUAL APPROVAL GATE --------------------------
-  # Uploads after the `tester-distribution` approval, for internal testers only: no external group,
-  # so no Beta App Review and no public link. Internal groups that distribute automatically receive
-  # every processed build of the app, whichever lane built it.
-  upload-new-estate:
-    needs: testflight
-    if: github.ref == 'refs/heads/devnet' && inputs.lane == 'new-estate'
-    runs-on: macos-26
-    environment: tester-distribution
-    steps:
-      - name: Download the signed .ipa
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ env.IPA_ARTIFACT }}
-          path: build
-
-      - name: Install App Store Connect API key
-        env:
-          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          KEY_B64: ${{ secrets.APP_STORE_CONNECT_KEY_CONTENT }}
-        run: |
-          mkdir -p ./private_keys ~/.appstoreconnect/private_keys
-          echo "$KEY_B64" | base64 --decode > "./private_keys/AuthKey_${KEY_ID}.p8"
-          cp "./private_keys/AuthKey_${KEY_ID}.p8" ~/.appstoreconnect/private_keys/
-
-      - name: Upload to TestFlight (internal testers only)
-        env:
-          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-        run: |
-          IPA=$(find build -maxdepth 1 -name '*.ipa' | head -1)
-          [ -n "$IPA" ] || { echo "::error::no .ipa in the build artifact"; exit 1; }
-          echo "Uploading $IPA"
-          jq -n \
-            --arg key_id "$KEY_ID" \
-            --arg issuer_id "$ISSUER_ID" \
-            --arg key "$(cat "./private_keys/AuthKey_${KEY_ID}.p8")" \
-            '{key_id: $key_id, issuer_id: $issuer_id, key: $key, in_house: false}' \
-            > asc_api_key.json
-          # --app_identifier: with a checkout, fastlane would read upstream's fastlane/Appfile instead.
-          fastlane pilot upload \
-            --api_key_path asc_api_key.json \
-            --app_identifier "$DEVNET_BUNDLE_ID" \
-            --app_platform ios \
-            --ipa "$IPA" \
-            --distribute_external false \
-            --changelog "Devnet build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA:0:7}), new-estate lane. Internal testing only."
-          echo "### Uploaded build ${GITHUB_RUN_NUMBER} to TestFlight for internal testers" >> "$GITHUB_STEP_SUMMARY"

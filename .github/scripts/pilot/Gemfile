@@ -1,0 +1,10 @@
+# frozen_string_literal: true
+
+# fastlane for the new-estate signing job's TestFlight upload. Gemfile.lock locks fastlane, every gem
+# it needs and Bundler, each with its sha256 checksum, and has no plugins. Bump it on its own: it does
+# not follow the repository's Gemfile.lock.
+source "https://rubygems.org"
+
+ruby "3.3.12"
+
+gem "fastlane", "2.240.1"
