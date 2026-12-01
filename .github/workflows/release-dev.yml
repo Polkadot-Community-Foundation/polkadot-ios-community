@@ -704,9 +704,19 @@ jobs:
           echo "SIGNING_HASH=$(awk '{print $2}' <<< "$identity")" >> "$GITHUB_ENV"
           echo "signing identity: ${identity#*\"}"
 
-      # Fails in seconds: key accepted and the app record visible.
+      # Fails in seconds: key accepted and the app record visible. An individual key must also see no
+      # other app and be refused the certificate list, and this Xcode's altool must be able to upload
+      # with it (--api-key-subject), all before anything is signed.
       - name: Preflight App Store Connect
         run: |
+          set -euo pipefail
+          if [ "${ASC_KEY_KIND:-}" = individual ]; then
+            altool_help=$(xcrun altool --help 2>&1 || true)
+            case "$altool_help" in
+              *--api-key-subject*) ;;
+              *) echo "::error::this Xcode's altool has no --api-key-subject, so it cannot upload with an individual key"; exit 1 ;;
+            esac
+          fi
           BUNDLE_ID="$DEVNET_BUNDLE_ID" "$RUNNER_TEMP/ascenv/bin/python" .github/scripts/asc_signing.py preflight
 
       # Each bundle is signed with the pinned entitlements (with this team's prefix) plus the identity
@@ -769,7 +779,8 @@ jobs:
               print(f"{name}: " + ", ".join(sorted(final)))
           PY
 
-      # The certificate is live, each profile embeds it, and every entitlement is granted.
+      # The certificate is live (checked with a team key only), each profile embeds it, and every
+      # entitlement is granted.
       - name: Verify the signing material
         env:
           APP_ENTITLEMENTS: ${{ runner.temp }}/entitlements/app.plist
@@ -865,23 +876,38 @@ jobs:
           FASTLANE_SKIP_UPDATE_CHECK: '1'
         run: |
           set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
           api_key="$RUNNER_TEMP/asc/api_key.json"
+          changelog=(--changelog "Devnet build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA:0:7}), new-estate lane. Internal testing only.")
+          # fastlane takes a key file without issuer_id for an individual key: its tokens carry sub "user"
+          # and altool gets --api-key-subject user. An empty issuer_id would still be sent, so it is left
+          # out. An individual key's user may hold the Developer role, which fastlane documents as unable
+          # to set "What to Test", so none is sent.
+          case "${ASC_KEY_KIND:-}" in
+            team) key_fields='{key_id: $key_id, issuer_id: $issuer_id, key: $key, in_house: false}' ;;
+            individual)
+              key_fields='{key_id: $key_id, key: $key, in_house: false}'
+              changelog=()
+              ;;
+            *) fail "ASC_KEY_KIND is '${ASC_KEY_KIND:-}', expected team or individual" ;;
+          esac
           (
             umask 077
             jq -n \
               --arg key_id "$ASC_KEY_ID" \
-              --arg issuer_id "$ASC_ISSUER_ID" \
+              --arg issuer_id "${ASC_ISSUER_ID:-}" \
               --rawfile key "$ASC_KEY_PATH" \
-              '{key_id: $key_id, issuer_id: $issuer_id, key: $key, in_house: false}' \
+              "$key_fields" \
               > "$api_key"
           )
-          bundle exec fastlane pilot upload \
+          # fastlane falls back to this variable when the key file has no issuer_id.
+          env -u SPACESHIP_CONNECT_API_ISSUER_ID bundle exec fastlane pilot upload \
             --api_key_path "$api_key" \
             --app_identifier "$DEVNET_BUNDLE_ID" \
             --app_platform ios \
             --ipa "$IPA" \
             --distribute_external false \
-            --changelog "Devnet build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA:0:7}), new-estate lane. Internal testing only."
+            ${changelog[@]+"${changelog[@]}"}
           echo "### Uploaded build ${GITHUB_RUN_NUMBER} to TestFlight for internal testers" >> "$GITHUB_STEP_SUMMARY"
 
       # The build is on the app record, in internal testing, and not submitted for Beta App Review.
