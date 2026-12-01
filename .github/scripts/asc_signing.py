@@ -19,13 +19,17 @@ Anyone's local certificate fails the first test; a persistent certificate import
 secret fails the second.
 
 Env:
-  ASC_KEY_ID, ASC_ISSUER_ID  App Store Connect API key id and issuer id
+  ASC_KEY_KIND       team (the default) or individual. A team key's tokens name its issuer id (iss);
+                     an individual key carries its user's role and app access, has no issuer id,
+                     and cannot use the Provisioning endpoints (certificates, profiles)
+  ASC_KEY_ID, ASC_ISSUER_ID  App Store Connect API key id and issuer id (team keys only)
   ASC_KEY_PATH | ASC_KEY_B64 the .p8 key: a file (production) or its base64 (devnet)
   BUNDLE_ID          preflight: app bundle id (default io.pcf.polkadotapp)
   TESTFLIGHT_GROUP   preflight: group the build is for (optional)
   SIGN_STARTED       revoke-runner-certs: unix time the job started
   IOS_SIGNING_SECRET load-signing-material: projects/<p>/secrets/<s>, a YAML map with
-                     key-id, issuer-id, team-id, private-key
+                     key-id, issuer-id, team-id, private-key; or, for an individual key,
+                     key-kind: individual, key-id, team-id, private-key and no issuer-id
   GCP_ACCESS_TOKEN   load-signing-material: token of the identity allowed to read it
 """
 import base64
@@ -59,6 +63,7 @@ IDS = {
     "team-id": re.compile(r"[A-Z0-9]{10}"),
 }
 SIGNING_KEYS = {*IDS, "private-key"}
+KEY_KINDS = ("team", "individual")
 # Distribution material: all four together or none. Without them the lane cannot sign.
 DISTRIBUTION_KEYS = {"distribution-p12", "distribution-p12-password", "profile-app", "profile-extension"}
 
@@ -97,10 +102,28 @@ def private_key_pem() -> str:
     return base64.b64decode(os.environ["ASC_KEY_B64"]).decode()
 
 
+def key_kind() -> str:
+    kind = os.environ.get("ASC_KEY_KIND") or "team"
+    if kind not in KEY_KINDS:
+        die(f"ASC_KEY_KIND must be one of {', '.join(KEY_KINDS)}")
+    return kind
+
+
 def session() -> requests.Session:
     now = int(time.time())
+    issuer = os.environ.get("ASC_ISSUER_ID", "")
+    # Apple's token rules: a team key names its issuer; an individual key names no issuer and sets
+    # sub to "user". Either one alone is unambiguous, so a mismatch is refused, not guessed.
+    if key_kind() == "team":
+        if not issuer:
+            die("ASC_ISSUER_ID is empty; a team key needs its issuer id")
+        subject = {"iss": issuer}
+    else:
+        if issuer:
+            die("ASC_ISSUER_ID is set, but an individual key has no issuer id")
+        subject = {"sub": "user"}
     token = jwt.encode(
-        {"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 1200, "aud": "appstoreconnect-v1"},
+        {**subject, "iat": now, "exp": now + 1200, "aud": "appstoreconnect-v1"},
         private_key_pem(),
         algorithm="ES256",
         headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"},
@@ -160,18 +183,25 @@ def parse_signing_material(raw: bytes) -> dict[str, str]:
         die("signing material is not valid UTF-8 YAML")
     if not isinstance(material, dict):
         die("signing material is not a YAML map")
-    extra = set(material) - SIGNING_KEYS
-    if set(material) & SIGNING_KEYS != SIGNING_KEYS or extra - DISTRIBUTION_KEYS:
-        keys = ", ".join(sorted(map(str, material)))
-        die(f"signing material keys are [{keys}]; expected [{', '.join(sorted(SIGNING_KEYS))}]"
-            f" plus optionally [{', '.join(sorted(DISTRIBUTION_KEYS))}]")
-    if extra and extra != DISTRIBUTION_KEYS:
-        die(f"distribution material is incomplete: missing [{', '.join(sorted(DISTRIBUTION_KEYS - extra))}]")
     if not all(isinstance(v, str) for v in material.values()):
         die("every signing material value must be a string")
+    kind = material.get("key-kind", "team")
+    if kind not in KEY_KINDS:
+        die(f"key-kind must be one of {', '.join(KEY_KINDS)}")
+    # An individual key has no issuer id, so the map must not carry one: the token's form follows from it.
+    required = SIGNING_KEYS - {"issuer-id"} if kind == "individual" else SIGNING_KEYS
+    optional = {"key-kind"} | DISTRIBUTION_KEYS
+    extra = set(material) - required
+    if set(material) & required != required or extra - optional:
+        keys = ", ".join(sorted(map(str, material)))
+        die(f"signing material keys are [{keys}]; key-kind {kind} expects [{', '.join(sorted(required))}]"
+            f" plus optionally [{', '.join(sorted(optional))}]")
+    distribution = extra & DISTRIBUTION_KEYS
+    if distribution and distribution != DISTRIBUTION_KEYS:
+        die(f"distribution material is incomplete: missing [{', '.join(sorted(DISTRIBUTION_KEYS - distribution))}]")
 
     # Mask before anything else can print them; line by line, so a stray newline cannot unmask.
-    for k in (*IDS, "private-key", *(DISTRIBUTION_KEYS & set(material))):
+    for k in (*(set(IDS) & set(material)), "private-key", *(DISTRIBUTION_KEYS & set(material))):
         for line in material[k].splitlines():
             line = line.strip()
             if line and not line.startswith("-----"):
@@ -183,7 +213,7 @@ def parse_signing_material(raw: bytes) -> dict[str, str]:
         except binascii.Error:
             die(f"{k} is not base64")
     for k, pattern in IDS.items():
-        if not pattern.fullmatch(material[k]):
+        if k in material and not pattern.fullmatch(material[k]):
             die(f"{k} is malformed")
     pem = material["private-key"].strip() + "\n"
     if not pem.startswith("-----BEGIN PRIVATE KEY-----"):
@@ -194,7 +224,7 @@ def parse_signing_material(raw: bytes) -> dict[str, str]:
         die("private-key does not load as an unencrypted private key")
     if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(key.curve, ec.SECP256R1):
         die("private-key is not an EC P-256 key")
-    return {**material, "private-key": pem}
+    return {**material, "private-key": pem, "key-kind": kind}
 
 
 def write_private(directory: str, name: str, content: bytes) -> str:
@@ -238,11 +268,13 @@ def load_signing_material() -> None:
     key_path = write_private(key_dir, f"AuthKey_{material['key-id']}.p8", material["private-key"].encode("ascii"))
 
     exports = {
+        "ASC_KEY_KIND": material["key-kind"],
         "ASC_KEY_ID": material["key-id"],
-        "ASC_ISSUER_ID": material["issuer-id"],
         "TEAM_ID": material["team-id"],
         "ASC_KEY_PATH": key_path,
     }
+    if material["key-kind"] == "team":
+        exports["ASC_ISSUER_ID"] = material["issuer-id"]
 
     # Distribution material, when present: the lane signs manually from it, so xcodebuild never asks Apple's
     # portal for a certificate or a profile. Profiles go where Xcode looks for them as well as beside the key.
@@ -274,6 +306,22 @@ def load_signing_material() -> None:
     print(f"signing material loaded from {version}")
 
 
+def individual_key_is_narrow(s: requests.Session, bundle: str) -> None:
+    """An individual key is used because its user can be limited to one app and has no Provisioning
+    access. Refuse to go on if the key sees another app or can list certificates: it would then reach
+    more than this lane needs."""
+    seen = get_all(s, f"{API}/v1/apps", {"limit": 200})
+    if [a["attributes"].get("bundleId") for a in seen] != [bundle]:
+        die(f"the individual key sees {len(seen)} app records; its user must have access to {bundle} only")
+    try:
+        r = s.get(f"{API}/v1/certificates", params={"limit": 1}, timeout=HTTP_TIMEOUT)
+    except requests.RequestException as e:
+        die(f"GET {API}/v1/certificates failed: {type(e).__name__}")
+    if r.status_code not in (401, 403):
+        die(f"GET {API}/v1/certificates -> {r.status_code}: the individual key reaches the Provisioning endpoints")
+    print(f"individual key: sees only {bundle}; the certificate list refused it ({r.status_code})")
+
+
 def preflight() -> None:
     s = session()
     bundle = os.environ.get("BUNDLE_ID") or "io.pcf.polkadotapp"
@@ -285,6 +333,8 @@ def preflight() -> None:
         die(f"key accepted, but {len(apps)} app records match {bundle} exactly (returned: {seen})")
     app_id = apps[0]["id"]
     print(f"key accepted; app record {bundle} = {app_id}")
+    if key_kind() == "individual":
+        individual_key_is_narrow(s, bundle)
 
     groups = get_all(s, f"{API}/v1/apps/{app_id}/betaGroups", {"limit": 200})
     for g in groups:
@@ -329,16 +379,20 @@ def covers(granted, wanted) -> bool:
 
 
 def verify_signing() -> None:
-    """Prove this runner can sign before anything expensive: the certificate is live at Apple, the
-    profiles embed that certificate, and every entitlement the targets ask for is granted."""
+    """Prove this runner can sign before anything expensive: the certificate is live at Apple (team keys
+    only), the profiles embed that certificate, and every entitlement the targets ask for is granted."""
     serial = int(os.environ["IMPORTED_CERT_SERIAL"], 16)
-    s = session()
-    live = [c for c in get_all(s, f"{API}/v1/certificates", {"limit": 200})
-            if int(c["attributes"].get("serialNumber") or "0", 16) == serial]
-    if not live:
-        die(f"the imported certificate (serial {serial:X}) is not listed at Apple: revoked, or from another team")
-    a = live[0]["attributes"]
-    print(f"certificate {a['certificateType']} {a.get('displayName')!r} is live, expires {a['expirationDate'][:10]}")
+    if key_kind() == "team":
+        s = session()
+        live = [c for c in get_all(s, f"{API}/v1/certificates", {"limit": 200})
+                if int(c["attributes"].get("serialNumber") or "0", 16) == serial]
+        if not live:
+            die(f"the imported certificate (serial {serial:X}) is not listed at Apple: revoked, or from another team")
+        a = live[0]["attributes"]
+        print(f"certificate {a['certificateType']} {a.get('displayName')!r} is live, expires {a['expirationDate'][:10]}")
+    else:
+        # The certificate list is a Provisioning endpoint, which individual keys cannot use.
+        print(f"certificate {serial:X}: not checked at Apple (an individual key has no Provisioning access)")
 
     settings = dict(line.split(" = ", 1) for line in
                     os.environ.get("BUILD_SETTINGS", "").splitlines() if " = " in line)
@@ -379,7 +433,7 @@ def verify_signing() -> None:
 
     if fail:
         die("the signing material does not satisfy the targets' entitlements")
-    print("signing material verified: certificate live, profiles match it, entitlements granted")
+    print("signing material verified: profiles match the certificate, entitlements granted")
 
 
 def check_distribution() -> None:
