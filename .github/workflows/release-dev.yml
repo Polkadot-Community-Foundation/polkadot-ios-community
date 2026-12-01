@@ -434,10 +434,12 @@ jobs:
   # The only job that can read the lane's devnet signing material (an App Store Connect key, an Apple
   # Distribution .p12 and two App Store profiles, in Secret Manager) and the only one that can request
   # an OIDC token: the identity that reads the material trusts only this job, in
-  # devnet-new-estate-signing, on devnet. It builds nothing and checks out only .github/scripts. The
-  # build job's output is untrusted input here: it is unpacked against an allowlist, refusing links
-  # and anything outside the expected names, and signed only with the entitlements pinned below.
-  # The material is removed when the job ends.
+  # devnet-new-estate-signing, on devnet. Every step here can request that token, so whatever runs in
+  # this job can reach the material. It builds no app code (only the native extensions of fastlane's
+  # gems compile here) and checks out only .github/scripts. The build job's output is untrusted input
+  # here: it is unpacked against an allowlist, refusing links and anything outside the expected names,
+  # and signed only with the entitlements pinned below. The keychain is deleted once the build is
+  # signed and checked, the rest of the material when the job ends.
   sign-new-estate:
     needs: testflight
     if: github.ref == 'refs/heads/devnet' && inputs.lane == 'new-estate'
@@ -505,7 +507,8 @@ jobs:
         with:
           python-version: '3.14'
 
-      # Isolated venv, hashed lock, wheels only: nothing unpinned or built from source runs beside the key.
+      # Isolated venv, hashed lock, wheels only: every package of the Python tooling is pinned by hash
+      # and none is built from source. The interpreter is setup-python's, pinned by version only.
       - name: Install App Store Connect tooling
         env:
           PYTHON: ${{ steps.python.outputs.python-path }}
@@ -513,6 +516,45 @@ jobs:
           "$PYTHON" -m venv "$RUNNER_TEMP/ascenv"
           "$RUNNER_TEMP/ascenv/bin/pip" install --quiet --require-hashes --no-deps --only-binary :all: \
             -r .github/scripts/requirements-asc.txt
+
+      # fastlane, for the upload. Ruby comes from setup-ruby's prebuilt archive, pinned by version only,
+      # not by hash. Bundler is installed from its gem once that matches its checksum in
+      # .github/scripts/pilot/Gemfile.lock; fastlane and every gem it needs come from that lock, whose
+      # sha256 checksums Bundler checks on install, and their native extensions compile here. All of
+      # it is installed before the signing material is loaded, with no cache, so nothing restored from
+      # another run takes its place.
+      - name: Set up Ruby for the upload
+        uses: ruby/setup-ruby@a0102e0972be65f351c307e2d64b9314a57c8073 # v1.324.0
+        with:
+          ruby-version: '3.3.12'
+          bundler: none
+          bundler-cache: false
+
+      - name: Install Bundler
+        env:
+          LOCK: .github/scripts/pilot/Gemfile.lock
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          version=$(sed -n '/^BUNDLED WITH$/{n;s/^  //p;}' "$LOCK")
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || fail "no Bundler version in $LOCK"
+          want=$({ grep -F "  bundler ($version) sha256=" "$LOCK" || true; } |
+            sed -n 's/^  bundler ([^)]*) sha256=\([0-9a-f]\{64\}\)$/\1/p')
+          [ -n "$want" ] || fail "no checksum for Bundler $version in $LOCK"
+          dir="$RUNNER_TEMP/bundler-gem"
+          mkdir -p "$dir"
+          (cd "$dir" && gem fetch bundler --version "$version")
+          got=$(shasum -a 256 "$dir/bundler-$version.gem" | cut -d' ' -f1)
+          [ "$got" = "$want" ] || fail "bundler-$version.gem does not match its checksum in $LOCK"
+          gem install --local --no-document "$dir/bundler-$version.gem"
+          case "$(bundle --version)" in "$version" | "Bundler version $version") ;; *) fail "bundle is not Bundler $version" ;; esac
+
+      - name: Install fastlane
+        env:
+          BUNDLE_GEMFILE: ${{ github.workspace }}/.github/scripts/pilot/Gemfile
+          BUNDLE_FROZEN: 'true'
+          BUNDLE_PATH: ${{ runner.temp }}/pilot-gems
+        run: bundle install
 
       # Exactly these four regular files, written by name: no path from the archive is used.
       - name: Unpack the unsigned build
@@ -637,8 +679,8 @@ jobs:
         run: |
           "$RUNNER_TEMP/ascenv/bin/python" .github/scripts/asc_signing.py load-signing-material
 
-      # codesign signs only from a keychain: import the certificate into a temporary one, deleted at
-      # the end. The runner's default keychain is not touched.
+      # codesign signs only from a keychain: import the certificate into a temporary one, deleted once
+      # the signed .ipa is checked. The runner's default keychain is not touched.
       - name: Import the distribution certificate
         run: |
           set -euo pipefail
@@ -789,13 +831,36 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The build is signed and checked: the keychain goes before fastlane runs, so the signing identity
+      # is no longer usable on the runner. The App Store Connect key stays for the upload and its
+      # check. The job's token could still fetch the signing material again, so this narrows the
+      # exposure only.
+      - name: Remove the signing keychain
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          security delete-keychain "$KEYCHAIN"
+          for f in "${KEYCHAIN%-db}"*; do
+            [ ! -e "$f" ] || fail "signing keychain file still present: $f"
+          done
+          keychains=$(security list-keychains -d user)
+          case "$keychains" in *"$KEYCHAIN"*) fail "the signing keychain is still in the search list" ;; esac
+          # Valid or not: any identity with this hash still listed fails the step.
+          identities=$(security find-identity -p codesigning)
+          case "$identities" in *"$SIGNING_HASH"*) fail "the signing identity is still listed" ;; esac
+          echo "KEYCHAIN=" >> "$GITHUB_ENV"
+
       # Internal testers only: no --distribute_external and no groups, so no Beta App Review and no
       # public link. Internal groups that distribute automatically receive every processed build of the
-      # app, whichever lane built it. Run outside any checkout, so fastlane loads no Gemfile, Pluginfile
-      # or Appfile. The API key JSON embeds the private key, so it lives beside it and goes with it.
+      # app, whichever lane built it. Run outside any checkout, so fastlane finds no Appfile or
+      # Fastfile; its Gemfile is the pinned one, which loads no plugins. The API key JSON embeds the
+      # private key, so it lives beside it and goes with it.
       - name: Upload to TestFlight (internal testers only)
         working-directory: ${{ runner.temp }}
         env:
+          BUNDLE_GEMFILE: ${{ github.workspace }}/.github/scripts/pilot/Gemfile
+          BUNDLE_FROZEN: 'true'
+          BUNDLE_PATH: ${{ runner.temp }}/pilot-gems
           FASTLANE_OPT_OUT_USAGE: 'YES'
           FASTLANE_SKIP_UPDATE_CHECK: '1'
         run: |
@@ -810,7 +875,7 @@ jobs:
               '{key_id: $key_id, issuer_id: $issuer_id, key: $key, in_house: false}' \
               > "$api_key"
           )
-          fastlane pilot upload \
+          bundle exec fastlane pilot upload \
             --api_key_path "$api_key" \
             --app_identifier "$DEVNET_BUNDLE_ID" \
             --app_platform ios \
@@ -825,7 +890,8 @@ jobs:
           BUNDLE_ID="$DEVNET_BUNDLE_ID" BUILD_NUMBER="$GITHUB_RUN_NUMBER" \
             "$RUNNER_TEMP/ascenv/bin/python" .github/scripts/asc_signing.py check-distribution
 
-      # The keychain goes first, and nothing here stops on an error: every removal is attempted.
+      # A keychain a failed run left goes first, and nothing here stops on an error: every removal is
+      # attempted.
       - name: Remove the signing material
         if: always()
         run: |
