@@ -327,7 +327,8 @@ jobs:
 
   # Archive, sign and upload to TestFlight for internal groups only, after `build` succeeds.
   # The approval gate is the `production-distribution` environment: if it is deleted, GitHub
-  # recreates it unprotected. Signing material is read from Secret Manager at run time, written
+  # recreates it unprotected. Signing material is read at run time from the environment's
+  # IOS_SIGNING_MATERIAL secret when it is set, otherwise from Secret Manager; it is written
   # under $RUNNER_TEMP and removed at the end.
   sign:
     name: Sign + TestFlight (Release Internal)
@@ -343,6 +344,8 @@ jobs:
     env:
       RUN_IN_CI: 'true'
       TESTFLIGHT_GROUP: Release Internal
+      # Only whether the secret is set; its value is passed to the one step that loads it.
+      SIGNING_MATERIAL_SOURCE: ${{ secrets.IOS_SIGNING_MATERIAL != '' && 'environment' || 'secret-manager' }}
       # The version testers see.
       MARKETING_VERSION: ${{ vars.PRODUCTION_MARKETING_VERSION }}
     steps:
@@ -355,7 +358,12 @@ jobs:
           PRODUCTION_MARKETING_VERSION: ${{ vars.PRODUCTION_MARKETING_VERSION }}
         run: |
           missing=''
-          for name in GCP_WORKLOAD_IDENTITY_PROVIDER IOS_SIGNING_SERVICE_ACCOUNT IOS_SIGNING_SECRET PRODUCTION_BUNDLE_ID PRODUCTION_MARKETING_VERSION; do
+          required='GCP_WORKLOAD_IDENTITY_PROVIDER PRODUCTION_BUNDLE_ID PRODUCTION_MARKETING_VERSION'
+          if [ "$SIGNING_MATERIAL_SOURCE" = secret-manager ]; then
+            required="$required IOS_SIGNING_SERVICE_ACCOUNT IOS_SIGNING_SECRET"
+          fi
+          echo "signing material source: $SIGNING_MATERIAL_SOURCE"
+          for name in $required; do
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
@@ -453,6 +461,7 @@ jobs:
 
       - name: Authenticate as the iOS signing identity
         id: signer-auth
+        if: env.SIGNING_MATERIAL_SOURCE == 'secret-manager'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -465,7 +474,8 @@ jobs:
       - name: Load the App Store Connect key
         env:
           GCP_ACCESS_TOKEN: ${{ steps.signer-auth.outputs.access_token }}
-          IOS_SIGNING_SECRET: ${{ vars.IOS_SIGNING_SECRET }}
+          IOS_SIGNING_SECRET: ${{ env.SIGNING_MATERIAL_SOURCE == 'secret-manager' && vars.IOS_SIGNING_SECRET || '' }}
+          IOS_SIGNING_MATERIAL: ${{ secrets.IOS_SIGNING_MATERIAL }}
         run: |
           "$RUNNER_TEMP/ascenv/bin/python" _trusted/.github/scripts/asc_signing.py load-signing-material
 

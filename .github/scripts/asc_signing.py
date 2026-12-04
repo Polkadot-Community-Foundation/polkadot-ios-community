@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """App Store Connect helpers for the signing jobs.
 
-  load-signing-material  production: fetch the App Store Connect key from Secret Manager,
-                         write it to $RUNNER_TEMP/asc (0600) and export its ids to $GITHUB_ENV.
+  load-signing-material  production: read the signing material from Secret Manager or from the
+                         IOS_SIGNING_MATERIAL environment secret, write it to $RUNNER_TEMP/asc (0600)
+                         and export its ids to $GITHUB_ENV.
   preflight              key accepted? app record visible? TestFlight group present and internal?
   revoke-runner-certs    revoke the signing certificates THIS runner created, so CI never
                          accumulates certificates in the team account.
@@ -27,6 +28,8 @@ Env:
   IOS_SIGNING_SECRET load-signing-material: projects/<p>/secrets/<s>, a YAML map with
                      key-id, issuer-id, team-id, private-key
   GCP_ACCESS_TOKEN   load-signing-material: token of the identity allowed to read it
+  IOS_SIGNING_MATERIAL load-signing-material: the same YAML map, given directly (a GitHub
+                     environment secret); exclusive with IOS_SIGNING_SECRET
 """
 import base64
 import binascii
@@ -224,12 +227,22 @@ def profile_identity(field: str, raw: bytes) -> tuple[str, str]:
     return name, uuid
 
 
-def load_signing_material() -> None:
+def read_signing_material() -> tuple[str, bytes]:
+    """(source description, raw YAML) from exactly one of IOS_SIGNING_MATERIAL or IOS_SIGNING_SECRET."""
+    direct = os.environ.pop("IOS_SIGNING_MATERIAL", "")
     name = os.environ.get("IOS_SIGNING_SECRET", "")
+    if direct and name:
+        die("set IOS_SIGNING_MATERIAL or IOS_SIGNING_SECRET, not both")
+    if direct:
+        return "the IOS_SIGNING_MATERIAL environment secret", direct.encode("utf-8")
     if not SECRET_NAME.fullmatch(name):
         die("IOS_SIGNING_SECRET must be projects/<project>/secrets/<secret>")
     token = os.environ.get("GCP_ACCESS_TOKEN") or die("GCP_ACCESS_TOKEN is empty")
-    version, raw = access_secret(name, token)
+    return access_secret(name, token)
+
+
+def load_signing_material() -> None:
+    version, raw = read_signing_material()
     material = parse_signing_material(raw)
 
     key_dir = os.path.join(os.environ["RUNNER_TEMP"], "asc")
