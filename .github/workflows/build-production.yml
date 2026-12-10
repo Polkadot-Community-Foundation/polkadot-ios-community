@@ -9,9 +9,10 @@ name: Build (Production)
 # Outputs never become Actions artifacts: this repository is public. Build numbers are
 # 10000 + run number, so they never collide with the devnet lane in the shared App Store record.
 #
-# Signing runs only when dispatched on `production` or a production/* tag, because the built
-# code's build phases run while the key is on disk. The signing helper always comes from the
-# dispatched commit, never from `ref`.
+# Every run is dispatched on `production`: the private bucket's and the signer's identities trust
+# that branch only. A production/* tag is rebuilt by passing it as `ref`. Signing builds the
+# resolved commit, whose build phases run while the key is on disk; the signing helper always
+# comes from the dispatched commit, never from `ref`.
 
 on:
   workflow_dispatch:
@@ -49,8 +50,9 @@ env:
   CLOUDSDK_STORAGE_PARALLEL_COMPOSITE_UPLOAD_ENABLED: "False"
 
 jobs:
-  # Production builds come only from the production branch or a production/* tag. INPUT_REF
-  # comes through env, never into the script text, and is echoed only once it matched the pattern.
+  # Production builds are dispatched on the production branch only; a production/* tag to rebuild
+  # goes in ref. INPUT_REF comes through env, never into the script text, and is echoed only once
+  # it matched the pattern.
   resolve:
     name: Require a production ref
     runs-on: ubuntu-latest
@@ -63,13 +65,10 @@ jobs:
           INPUT_REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
-          case "$GITHUB_REF" in
-            refs/heads/production | refs/tags/production/*) ;;
-            *)
-              echo "::error::production builds run only when dispatched on the production branch or a production/* tag"
-              exit 1
-              ;;
-          esac
+          if [ "$GITHUB_REF" != refs/heads/production ]; then
+            echo "::error::production builds run only when dispatched on the production branch: put a production/* tag to rebuild in ref"
+            exit 1
+          fi
           if [ -z "$INPUT_REF" ]; then
             echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
             echo "building the dispatched commit $GITHUB_SHA ($GITHUB_REF)"
@@ -111,10 +110,9 @@ jobs:
         env:
           BUILD_BUCKET: ${{ vars.BUILD_BUCKET }}
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
         run: |
           missing=0
-          for name in BUILD_BUCKET GCP_WORKLOAD_IDENTITY_PROVIDER GCP_SERVICE_ACCOUNT; do
+          for name in BUILD_BUCKET GCP_WORKLOAD_IDENTITY_PROVIDER; do
             if [ -z "${!name}" ]; then
               echo "::error::$name is not set in the production environment; refusing to build without a private output"
               missing=1
@@ -296,12 +294,12 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$app" production-evidence/polkadot-app-Release-unsigned.zip
           ls -la production-evidence/
 
-      # Private bucket only (keyless auth; create and read under `ios/`).
+      # Private bucket only: the job's own federated identity, no service account, which may create
+      # and read under `ios/unsigned/`.
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         if: always()
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         if: always()
@@ -316,7 +314,7 @@ jobs:
             echo "::warning::no production evidence was produced"
             exit 0
           fi
-          PREFIX="ios/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          PREFIX="ios/unsigned/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           gcloud storage cp --if-generation-match=0 production-evidence/* "gs://${BUILD_BUCKET}/${PREFIX}/"
           {
             echo "### Unsigned build stored privately"
@@ -352,6 +350,7 @@ jobs:
       - name: Require the signing configuration
         env:
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          IOS_SIGNING_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.IOS_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
           IOS_SIGNING_SERVICE_ACCOUNT: ${{ vars.IOS_SIGNING_SERVICE_ACCOUNT }}
           IOS_SIGNING_SECRET: ${{ vars.IOS_SIGNING_SECRET }}
           PRODUCTION_BUNDLE_ID: ${{ vars.PRODUCTION_BUNDLE_ID }}
@@ -360,7 +359,7 @@ jobs:
           missing=''
           required='GCP_WORKLOAD_IDENTITY_PROVIDER PRODUCTION_BUNDLE_ID PRODUCTION_MARKETING_VERSION'
           if [ "$SIGNING_MATERIAL_SOURCE" = secret-manager ]; then
-            required="$required IOS_SIGNING_SERVICE_ACCOUNT IOS_SIGNING_SECRET"
+            required="$required IOS_SIGNING_WORKLOAD_IDENTITY_PROVIDER IOS_SIGNING_SERVICE_ACCOUNT IOS_SIGNING_SECRET"
           fi
           echo "signing material source: $SIGNING_MATERIAL_SOURCE"
           for name in $required; do
@@ -464,7 +463,7 @@ jobs:
         if: env.SIGNING_MATERIAL_SOURCE == 'secret-manager'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          workload_identity_provider: ${{ vars.IOS_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.IOS_SIGNING_SERVICE_ACCOUNT }}
           token_format: access_token
           create_credentials_file: false
@@ -548,15 +547,15 @@ jobs:
             echo "Re-run with \`signing: production\` to build, sign and upload."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # A second identity: the build publisher, which may write under ios/ in the private bucket.
-      # The signer identity may only read the secret. Acquired after the key is loaded, so the
-      # credentials it writes cannot shadow the signer token.
+      # A second identity, through its own provider: the job's federated identity, no service
+      # account, which may write and read under ios/signed/ in the private bucket. The signer
+      # identity may only read the secret. Acquired after the key is loaded, so the credentials it
+      # writes cannot shadow the signer token.
       - name: Authenticate as the build publisher
         if: inputs.signing == 'production' || inputs.signing == 'upload'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up gcloud
         if: inputs.signing == 'production' || inputs.signing == 'upload'
