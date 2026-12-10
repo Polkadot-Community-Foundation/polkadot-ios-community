@@ -1,8 +1,3 @@
-> [!WARNING]
-> This is an experimental proof-of-concept: a prototype and reference implementation developed and published by Parity. This open source code is provided for research, experimentation, and developer education only. It has not been audited, is actively experimental, and may contain bugs, vulnerabilities, or incomplete features. The app is a self-custodial wallet that can hold real assets — use at your own risk and obtain legal advice as appropriate — DYOR.
->
-> Parity does not deploy or operate this code and does not run any service behind it; it may update the code based on community feedback. If you experience problems with an app that was built from or distributed using this code, contact the party who built and distributed it, not Parity.
-
 <div align="center">
 
 # Polkadot iOS
@@ -104,7 +99,7 @@ Polkadot iOS is a self-custodial superapp: your keys are created on your phone, 
 
 - There is no custodian, and nobody (including the developers) can freeze, recover, or move your account. If you lose your device and have no backup, the account is gone.
 - It does **not** route your chats and calls through any 1st or 3rd party messaging servers — messages travel through the public chain, voice and video calls go peer-to-peer.
-- It is **not** a production-hardened product — treat it as a reference implementation (see the warning at the top).
+- It is **not** a production-hardened product — treat it as a reference implementation.
 
 ### Centralised dependencies
 
