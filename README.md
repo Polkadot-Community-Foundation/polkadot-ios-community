@@ -122,12 +122,9 @@ Issues and pull requests are welcome. Read [CONTRIBUTING.md](./CONTRIBUTING.md) 
 
 ## Security
 
-This is a prototype, reference implementation, and proof-of-concept provided for research,
-experimentation, and developer education only. It has not been audited — use at your own risk.
+If you build and distribute an app from this code, you are responsible for:
 
-Before deploying this for real use cases, you are responsible for:
-
-- Reviewing the code yourself — we publish a reference, not a hardened production build.
+- Reviewing the code yourself.
 - Checking that the dependencies are up to date and free of known vulnerabilities.
 - Securing your own fork or deployment environment (keys, secrets, network configuration).
 - Tracking the latest commits for security fixes; older revisions are not backported.
