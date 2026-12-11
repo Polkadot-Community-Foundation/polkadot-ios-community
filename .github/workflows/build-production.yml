@@ -626,6 +626,7 @@ jobs:
             -exportPath build/
 
       - name: Verify the signed .ipa identity
+        id: verify
         if: inputs.signing == 'production'
         env:
           EXPECTED_BUNDLE_ID: ${{ vars.PRODUCTION_BUNDLE_ID }}
@@ -655,10 +656,13 @@ jobs:
             echo "::error::CFBundleShortVersionString $ver != PRODUCTION_MARKETING_VERSION $MARKETING_VERSION"
             exit 1
           fi
+          echo "IPA=$IPA" >> "$GITHUB_ENV"
+          # For the tag step, as outputs of this step: GITHUB_ENV carries into every later step and
+          # any step of this job can write it; a step's outputs come only from what runs during it.
           {
-            echo "IPA=$IPA"
-            echo "SHIPPED_VERSION=$ver"
-          } >> "$GITHUB_ENV"
+            echo "version=$ver"
+            echo "build=$num"
+          } >> "$GITHUB_OUTPUT"
 
       # Also covers `upload`, which ships a stored .ipa and so passes no build-time check.
       - name: Assert Sentry is absent from the .ipa
@@ -697,6 +701,7 @@ jobs:
       # Internal group only: no --distribute_external, so no Beta App Review and no public link.
       # The API key JSON embeds the private key, so it lives beside it and goes with it.
       - name: Upload to TestFlight (internal group only)
+        id: upload
         if: inputs.signing == 'production' || inputs.signing == 'upload'
         env:
           PRODUCTION_BUNDLE_ID: ${{ vars.PRODUCTION_BUNDLE_ID }}
@@ -724,7 +729,7 @@ jobs:
             --changelog "Production (Release) build ${BUILD_NUMBER} (${GITHUB_SHA:0:7}). Internal testing only."
           # pilot returns once App Store Connect has processed the build, so it is in TestFlight even if
           # the distribution check below fails.
-          echo "TESTFLIGHT_UPLOADED=true" >> "$GITHUB_ENV"
+          echo "uploaded=true" >> "$GITHUB_OUTPUT"
           BUNDLE_ID="$PRODUCTION_BUNDLE_ID" "$RUNNER_TEMP/ascenv/bin/python" \
             _trusted/.github/scripts/asc_signing.py check-distribution
           {
@@ -749,19 +754,24 @@ jobs:
           gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${TAG_SHA}" --silent
           echo "- Tagged \`${TAG}\` at ${SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
 
-      # Every build this run put in TestFlight, also a rebuild of a production/* tag, and also when
-      # the distribution check failed after the upload.
+      # Every build this run put in TestFlight, also a rebuild of a production/* tag, when the
+      # distribution check failed after the upload, and when the run is cancelled after it. A build
+      # that reached TestFlight while pilot itself failed (it waits for processing) is tagged by hand.
       - name: Tag the TestFlight build
-        if: ${{ !cancelled() && inputs.signing == 'production' && env.TESTFLIGHT_UPLOADED == 'true' }}
+        if: ${{ always() && inputs.signing == 'production' && steps.upload.outputs.uploaded == 'true' }}
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.resolve.outputs.sha }}
+          # Checked against the signed .ipa's Info.plist by the verify step.
+          SHIPPED_VERSION: ${{ steps.verify.outputs.version }}
+          BUILD_NUMBER: ${{ steps.verify.outputs.build }}
           LC_ALL: C
         run: |
           set -euo pipefail
-          # BUILD_NUMBER and SHIPPED_VERSION were checked against the signed .ipa's Info.plist.
-          [[ "${SHIPPED_VERSION:-}" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::version '${SHIPPED_VERSION:-}' is malformed"; exit 1; }
-          [[ "${BUILD_NUMBER:-}" =~ ^[1-9][0-9]*$ ]] || { echo "::error::build number '${BUILD_NUMBER:-}' is malformed"; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::built commit '$SHA' is malformed"; exit 1; }
+          [[ "$SHIPPED_VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::version '$SHIPPED_VERSION' is malformed"; exit 1; }
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::build number '$BUILD_NUMBER' is malformed"; exit 1; }
           TAG="testflight/${SHIPPED_VERSION}-${BUILD_NUMBER}"
           if ! TAG_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags" -f "tag=${TAG}" -f "object=${SHA}" -f type=commit \
                 -f "message=TestFlight build ${SHIPPED_VERSION} (${BUILD_NUMBER}), run ${GITHUB_RUN_ID}" --jq .sha) \
