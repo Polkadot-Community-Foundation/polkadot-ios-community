@@ -12,6 +12,11 @@ name: Build (Production)
 # Signing runs only when dispatched on `production` or a production/* tag, because the built
 # code's build phases run while the key is on disk. The signing helper always comes from the
 # dispatched commit, never from `ref`.
+#
+# A build signed by `signing: production` that reached TestFlight is tagged
+# testflight/<CFBundleShortVersionString>-<CFBundleVersion> on the commit it was built from, with
+# both values read from the signed .ipa. `signing: upload` sends a stored .ipa whose commit this run
+# does not know, so it tags nothing.
 
 on:
   workflow_dispatch:
@@ -717,6 +722,9 @@ jobs:
             --ipa "$IPA" \
             --distribute_external false \
             --changelog "Production (Release) build ${BUILD_NUMBER} (${GITHUB_SHA:0:7}). Internal testing only."
+          # pilot returns once App Store Connect has processed the build, so it is in TestFlight even if
+          # the distribution check below fails.
+          echo "TESTFLIGHT_UPLOADED=true" >> "$GITHUB_ENV"
           BUNDLE_ID="$PRODUCTION_BUNDLE_ID" "$RUNNER_TEMP/ascenv/bin/python" \
             _trusted/.github/scripts/asc_signing.py check-distribution
           {
@@ -739,6 +747,28 @@ jobs:
           TAG_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags" -f "tag=${TAG}" -f "object=${SHA}" -f type=commit \
             -f "message=iOS production build ${BUILD_NUMBER} (run ${GITHUB_RUN_ID}), signed" --jq .sha)
           gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${TAG_SHA}" --silent
+          echo "- Tagged \`${TAG}\` at ${SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Every build this run put in TestFlight, also a rebuild of a production/* tag, and also when
+      # the distribution check failed after the upload.
+      - name: Tag the TestFlight build
+        if: ${{ !cancelled() && inputs.signing == 'production' && env.TESTFLIGHT_UPLOADED == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.resolve.outputs.sha }}
+          LC_ALL: C
+        run: |
+          set -euo pipefail
+          # BUILD_NUMBER and SHIPPED_VERSION were checked against the signed .ipa's Info.plist.
+          [[ "${SHIPPED_VERSION:-}" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::version '${SHIPPED_VERSION:-}' is malformed"; exit 1; }
+          [[ "${BUILD_NUMBER:-}" =~ ^[1-9][0-9]*$ ]] || { echo "::error::build number '${BUILD_NUMBER:-}' is malformed"; exit 1; }
+          TAG="testflight/${SHIPPED_VERSION}-${BUILD_NUMBER}"
+          if ! TAG_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags" -f "tag=${TAG}" -f "object=${SHA}" -f type=commit \
+                -f "message=TestFlight build ${SHIPPED_VERSION} (${BUILD_NUMBER}), run ${GITHUB_RUN_ID}" --jq .sha) \
+             || ! gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${TAG}" -f "sha=${TAG_SHA}" --silent; then
+            echo "::error::build ${BUILD_NUMBER} is in TestFlight but ${TAG} was not created: check whether it exists; otherwise a repository admin tags ${SHA} by hand. Do not dispatch again."
+            exit 1
+          fi
           echo "- Tagged \`${TAG}\` at ${SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
 
       # Revoke development certificates created during this run so the team's certificate limit
