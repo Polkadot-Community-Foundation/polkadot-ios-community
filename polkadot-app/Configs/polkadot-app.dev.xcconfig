@@ -15,3 +15,6 @@ APP_NAME        = $(BRAND_DISPLAY_NAME)
 APP_MAIN_BUNDLE = io.pcf.polkadotapp.devnet
 APP_GROUP       = group.pcf.polkadotapp.devnet
 BUNDLE          = $(APP_MAIN_BUNDLE)
+
+// The Dev build runs PCF Devnet. Its config allows reserved values because the stack serves dot.
+TRINITY_STACK_BUILD_CONFIG = $(SRCROOT)/stacks/pcf-devnet.build.json

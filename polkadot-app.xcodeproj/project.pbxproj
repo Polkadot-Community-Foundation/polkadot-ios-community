@@ -774,6 +774,8 @@
 			inputPaths = (
 				"$(SRCROOT)/../../stacks/nightly.build.json",
 				"$(SRCROOT)/../../stacks/paseo-next-v2.json",
+				"$(SRCROOT)/stacks/pcf-devnet.build.json",
+				"$(SRCROOT)/stacks/pcf-devnet.json",
 			);
 			name = "Bundle Trinity test stacks";
 			outputFileListPaths = (
@@ -781,10 +783,12 @@
 			outputPaths = (
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/nightly.build.json",
 				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/paseo-next-v2.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/pcf-devnet.build.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/pcf-devnet.json",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n\nstacks=\"${SRCROOT}/../../stacks\"\nresources=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\ncp \"${stacks}/nightly.build.json\" \"${resources}/nightly.build.json\"\ncp \"${stacks}/paseo-next-v2.json\" \"${resources}/paseo-next-v2.json\"\n";
+			shellScript = "set -eu\n\nstacks=\"${SRCROOT}/../../stacks\"\nresources=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\ncp \"${stacks}/nightly.build.json\" \"${resources}/nightly.build.json\"\ncp \"${stacks}/paseo-next-v2.json\" \"${resources}/paseo-next-v2.json\"\ncp \"${SRCROOT}/stacks/pcf-devnet.build.json\" \"${resources}/pcf-devnet.build.json\"\ncp \"${SRCROOT}/stacks/pcf-devnet.json\" \"${resources}/pcf-devnet.json\"\n";
 		};
 		F06E600066544128849BC813 /* Upload Debug Symbols to Sentry */ = {
 			isa = PBXShellScriptBuildPhase;
