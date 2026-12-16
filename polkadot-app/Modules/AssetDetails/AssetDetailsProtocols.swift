@@ -4,7 +4,6 @@ import UIKit
 import Coinage
 import UIKitExt
 import ChainRegistry
-import Products
 
 protocol AssetDetailsViewProtocol: ControllerBackedProtocol {
     func didSetCards(viewModels: [WalletCardCreateViewModel])
@@ -17,33 +16,20 @@ protocol AssetDetailsViewProtocol: ControllerBackedProtocol {
     func didReceive(topUpLoading: Bool)
 
     func didReceive(coinageBreakdown: CoinageBalanceBreakdownViewModel)
-    #if TESTNET_FEATURE
-        func didReceive(testnetTopUpLoading: Bool)
-    #endif
 }
 
 @MainActor
 protocol AssetDetailsPresenterProtocol: AnyObject {
     func setup()
     func onSendMoney()
-    func onAddMoney()
     func onOpenBackupSettings()
     func onTopUp()
-
-    #if TESTNET_FEATURE
-        func onTestnetTopUp()
-    #endif
 }
 
 protocol AssetDetailsInteractorInputProtocol: AnyObject {
     func setup()
 
-    func openTopUpProduct()
-
-    #if TESTNET_FEATURE
-        func openFaucetProduct()
-        func topUp()
-    #endif
+    func openTopUp()
 }
 
 @MainActor
@@ -54,7 +40,8 @@ protocol AssetDetailsInteractorOutputProtocol: AnyObject {
     func didReceive(isRecoveryInProgress: Bool)
     func didReceive(showsRecoveredBalance: Bool)
 
-    func didResolveTopUpProduct(_ result: Result<ProductPage, Error>)
+    /// The session the user started, or `nil` when they closed the overlay.
+    func didOpenTopUp(_ result: Result<String?, Error>)
 
     /// One call, because the presenter rebuilds the whole breakdown on receipt: delivering the
     /// figures and the holdings separately would render the new totals beside the previous
@@ -64,17 +51,11 @@ protocol AssetDetailsInteractorOutputProtocol: AnyObject {
         holdings: CoinageHoldings,
         denominations: DenominationBreakdownContext
     )
-    #if TESTNET_FEATURE
-        func didResolveFaucetProduct(_ result: Result<ProductPage, Error>)
-        func didCompleteTopUp(_ result: Result<Void, Error>)
-    #endif
 }
 
 @MainActor
 protocol AssetDetailsWireframeProtocol: AlertPresentable, ErrorPresentable {
     func showTransfer(from view: ControllerBackedProtocol?, chainAsset: ChainAsset)
-
-    func showProduct(page: ProductPage)
 
     func showBackupSettings()
 }

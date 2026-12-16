@@ -10,10 +10,6 @@ enum SelectedWallet {
         try DynamicDerivedWallet(derivationPath: WalletDerivationPath.main(for: tld))
     }
 
-    static func depositWallet(for tld: String) throws -> DynamicDerivedWallet {
-        try DynamicDerivedWallet(derivationPath: WalletDerivationPath.deposit(for: tld))
-    }
-
     static func resourcesAlias() -> DynamicDerivedWallet {
         DynamicDerivedWallet(derivationPath: "//\(PalletContext.resources)")
     }

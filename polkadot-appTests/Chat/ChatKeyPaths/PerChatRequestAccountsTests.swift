@@ -203,7 +203,7 @@ private extension PerChatRequestAccountsTests {
         senderKey: Curve25519.KeyAgreement.PrivateKey,
         acceptorKey: Curve25519.KeyAgreement.PrivateKey
     ) async throws -> ChatRequest.ValidatedRemoteModel {
-        let acceptorSignKeyId = WalletDerivationPath.main(for: "ksm")
+        let acceptorSignKeyId = try WalletDerivationPath.main(for: "paseo")
         let acceptorAccountId = try ChatSignerManager(entropyManager: entropyManager)
             .makeSigner(for: acceptorSignKeyId)
             .accountId
