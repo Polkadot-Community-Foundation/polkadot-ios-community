@@ -1,5 +1,5 @@
-import UIKit
 import DesignSystem
+import UIKit
 
 public extension LabelStyle {
     init(typography: TypographyStyle) {

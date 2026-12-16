@@ -1,3 +1,4 @@
+import struct TrUAPIHost.ProductId
 import Foundation
 import Products
 import SubstrateSdk
@@ -10,7 +11,7 @@ struct AuthenticatingPaymentApprovalRequester: PaymentApprovalRequesting {
     let wrapped: PaymentApprovalRequesting
 
     func requestApproval(
-        productId: String,
+        productId: ProductId,
         amount: Balance,
         destination: AccountId
     ) async -> PaymentApprovalDecision {

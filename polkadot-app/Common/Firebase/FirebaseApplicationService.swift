@@ -5,6 +5,7 @@ import FirebaseRemoteConfig
 import Combine
 import ChainRegistry
 import Revive
+import TrUAPIHost
 
 protocol RemoteConfigDelegate: AnyObject {
     func remoteConfig(didFinishLoading result: Result<Void, Error>)
@@ -95,12 +96,12 @@ final class FirebaseApplicationService: RemoteConfigManaging {
             dotNsResolver: dotNsResolverAddress(),
             dotNsNameRegistry: dotNsNameRegistryAddress(),
             coinageInstanceId: coinageInstanceId(),
-            fundingUrl: fundingConfigValue(\.onrampUrl),
-            offrampUrl: fundingConfigValue(\.offrampUrl),
             accountDataStoreContract: accountDataStoreContractAddress(),
             paymentAsset: paymentAssetConfig(),
             appSharingUrl: url(for: .appSharingUrl),
-            coinagePrivacyConfig: coinagePrivacyConfigData()
+            coinagePrivacyConfig: coinagePrivacyConfigData(),
+            fundingProviders: fundingProviders(),
+            materialsEnabled: materialsEnabled()
         )
     }
 
@@ -170,12 +171,6 @@ private extension FirebaseApplicationService {
         return URL(string: value)
     }
 
-    func fundingConfigValue(_ field: KeyPath<FundingConfigPayload, String?>) -> String? {
-        let config: FundingConfigPayload? = payload(for: .fundingConfig)
-        guard let value = config?[keyPath: field], !value.isEmpty else { return nil }
-        return value
-    }
-
     /// An unusable address stalls registration just like a missing one; only the log tells them apart.
     func accountDataStoreContractAddress() -> EvmAddress? {
         let config: AccountDataStoreConfigPayload? = payload(for: .accountDataStoreConfig)
@@ -196,6 +191,14 @@ private extension FirebaseApplicationService {
     func coinagePrivacyConfigData() -> Data? {
         let data = remoteConfig[.coinagePrivacyConfig].dataValue
         return data.isEmpty ? nil : data
+    }
+
+    func fundingProviders() -> [String] {
+        FundingConfig.providers(in: remoteConfig[.fundingConfig].jsonValue as? [String: Any], logger: logger)
+    }
+
+    func materialsEnabled() -> Bool {
+        remoteConfig[.materialsEnabled].boolValue
     }
 
     func dotNsResolverAddress() -> String? {
@@ -302,6 +305,7 @@ private extension String {
     static let paymentAssetConfig = "payment_asset_config"
     static let coinagePrivacyConfig = "coinage_privacy_config"
     static let appSharingUrl = "app_sharing_url"
+    static let materialsEnabled = "materials_enabled"
     static let issueProxyUrl = "issue_proxy_url"
     static let issueProxyApiKey = "issue_proxy_api_key"
 }

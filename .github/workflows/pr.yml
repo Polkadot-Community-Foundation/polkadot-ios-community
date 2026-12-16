@@ -81,7 +81,7 @@ jobs:
     if: needs.check-skip-label.outputs.skip == 'false' && !startsWith(github.head_ref, 'release/')
     runs-on: macos-26
     env:
-      TRUAPI_CORE_REF: a2eef84214a983e99d530cc675c140de52cf7250   # @parity/truapi@0.31.0
+      TRUAPI_CORE_REF: b44c71f472354443171c3b2e69c13847232ddf21   # @parity/truapi-host@0.34.0
       TRUAPI_USE_LOCAL_BINARY: '1'   # without it the core's manifest links its last published binary
     defaults:
       run:

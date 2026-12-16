@@ -111,7 +111,7 @@ extension BackupPresenter: BackupPresenterProtocol {
     func selectCloudBackup() {
         switch statusType {
         case .notFound:
-            interactor.backupMnemonic()
+            authorizeBackup()
         case .cloudIsOff:
             wireframe.showEnableCloud(from: view)
         case .created,

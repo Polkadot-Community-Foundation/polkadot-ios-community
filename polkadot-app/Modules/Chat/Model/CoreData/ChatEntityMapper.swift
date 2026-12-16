@@ -77,6 +77,7 @@ extension ChatModelMapper: CoreDataMapperProtocol {
                 hasIncomingReaction: hasIncomingReaction,
                 createdAt: entity.createdAt,
                 roomMetadata: roomMetadata,
+                peerSeenOrder: peerSeenOrder,
                 roomFooter: entity.footer.flatMap(Chat.RoomFooter.init(storedValue:))
             )
         }

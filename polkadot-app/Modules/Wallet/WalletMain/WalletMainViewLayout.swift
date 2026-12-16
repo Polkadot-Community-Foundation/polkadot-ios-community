@@ -1,4 +1,5 @@
 import SwiftUI
+import Materials
 import PolkadotUI
 import Products
 
@@ -23,7 +24,6 @@ struct WalletView: View {
                         } action: {
                             viewModel.balanceCardFrame = $0
                         }
-                    identityCard
                     pocketCards
                 }
                 .padding(.horizontal, PocketCardSize.sideMargin)
@@ -49,7 +49,8 @@ struct WalletView: View {
             // peek a card shows is all of it that takes a press, the
             // rest is under the card above.
             PocketCollectionCardView(card: card)
-                .pocketMotion(motion(ofPosition: index + hostCardCount))
+                .materialsHiddenWhenScrolledAway()
+                .pocketMotion(motion(ofPosition: index + 1))
                 .onGeometryChange(for: CGRect.self) { proxy in
                     proxy.frame(in: .global)
                 } action: {
@@ -65,19 +66,6 @@ struct WalletView: View {
 
                     viewModel.onRemovePocketCard?(card)
                 }
-        }
-    }
-
-    /// The native identity card, a peek below the Balance card, in a build whose Pocket pins no Humanity card.
-    @ViewBuilder
-    private var identityCard: some View {
-        if let identity = viewModel.identityDetailsViewModel {
-            IdentityDetailsCard(viewModel: identity)
-                // Every card takes a product card's height in the stack, so the next one peeks the same distance.
-                .frame(height: PocketCardSize.height, alignment: .top)
-                .pocketMotion(motion(ofPosition: 1))
-                .contentShape(RoundedRectangle(cornerRadius: PocketCardSize.cornerRadius))
-                .onTapGesture { viewModel.onIdentity?() }
         }
     }
 
@@ -97,11 +85,6 @@ struct WalletView: View {
 }
 
 private extension WalletView {
-    /// The cards the host draws above the product-backed ones: the Balance card, and the identity card when shown.
-    var hostCardCount: Int {
-        viewModel.identityDetailsViewModel == nil ? 1 : 2
-    }
-
     var isCardOpen: Bool {
         switch viewModel.openItem {
         case .balance,
@@ -113,14 +96,13 @@ private extension WalletView {
         }
     }
 
-    /// The position of the open item in the stack: the Balance card is first, and each Pocket card follows the
-    /// host's own cards.
+    /// The position of the open item in the stack: the Balance card is first, and each Pocket card follows it.
     var openPosition: Int? {
         switch viewModel.openItem {
         case .balance:
             0
         case let .card(key):
-            viewModel.pocketCards.firstIndex { $0.key == key }.map { $0 + hostCardCount }
+            viewModel.pocketCards.firstIndex { $0.key == key }.map { $0 + 1 }
         case .collectibles,
              nil:
             nil
@@ -132,7 +114,7 @@ private extension WalletView {
             cardAt: position,
             openAt: openPosition,
             openOffset: viewModel.openPocketCardOffset,
-            cleared: viewModel.isPocketCleared
+            clearance: viewModel.pocketClearance
         )
     }
 
@@ -143,7 +125,7 @@ private extension WalletView {
         } label: {
             CollectiblesCardView(isColoured: viewModel.collectiblesPeek != .resting)
         }
-        .buttonStyle(CollectiblesPressStyle())
+        .buttonStyle(CollectiblesPressStyle { viewModel.onCollectiblesPress?($0) })
         .accessibilityLabel(String(localized: .Products.collectibles))
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
@@ -154,7 +136,7 @@ private extension WalletView {
         .alignmentGuide(.bottom) { dimensions in
             dimensions[.top] + collectiblesPeekHeight
         }
-        .opacity(viewModel.isPocketCleared || viewModel.collectiblesPeek == .lifted ? 0 : 1)
+        .opacity(viewModel.collectiblesPeek == .lifted ? 0 : 1 - viewModel.pocketClearance)
     }
 }
 
@@ -173,9 +155,11 @@ private struct TopScrollEdgeEffectHidden: ViewModifier {
 }
 
 private extension View {
-    /// Applied inside any geometry reader, so a card's slot stays where layout puts it.
+    /// Applied inside any geometry reader, so a card's slot stays where layout puts it. Grouped, so a part of the
+    /// card that fades in during a move travels with the card instead of from where it was last drawn.
     func pocketMotion(_ motion: PocketCardMotion) -> some View {
-        offset(motion.offset)
+        geometryGroup()
+            .offset(motion.offset)
             .scaleEffect(motion.scale)
             .opacity(motion.opacity)
     }
@@ -186,22 +170,26 @@ private struct ConditionalOverlayModifier<V: View>: ViewModifier {
     let overlay: () -> V
 
     func body(content: Content) -> some View {
-        if available {
-            content
-                .overlay(alignment: .bottom) {
-                    overlay()
-                }
-        } else {
-            content
-        }
+        content
+            .overlay(alignment: .bottom) {
+                overlay()
+                    .opacity(available ? 1 : 0)
+                    .allowsHitTesting(available)
+                    .accessibilityHidden(!available)
+            }
     }
 }
 
 /// The Collectibles peek shrinks a little while it is pressed, as Android's does.
 private struct CollectiblesPressStyle: ButtonStyle {
+    let onPressChange: (Bool) -> Void
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? CollectiblesBookTiming.pressedScale : 1)
             .animation(.easeOut(duration: CollectiblesBookTiming.pressDuration), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                onPressChange(isPressed)
+            }
     }
 }
