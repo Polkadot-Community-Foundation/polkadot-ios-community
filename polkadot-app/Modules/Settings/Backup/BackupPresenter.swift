@@ -130,6 +130,15 @@ private extension BackupPresenter {
             wireframe?.openSecretRecoveryPhase(from: view)
         }
     }
+
+    func authorizeBackup() {
+        wireframe.authorizeInPlace { [weak self] isAuthorized in
+            guard isAuthorized else {
+                return
+            }
+            self?.interactor.backupMnemonic()
+        }
+    }
 }
 
 // MARK: - BackupInteractorOutputProtocol

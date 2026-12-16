@@ -11,6 +11,7 @@ extension Chat {
         case inputField(InputField)
         case incomingRequest
         case outgoingRequest
+        case cancelledRequest
         case blockedUser
         case productCard(messageType: String, payload: Data)
         case empty
@@ -30,6 +31,10 @@ extension Chat {
         let icon: Icon
         let input: PeerMetadataInput
         let moreActions: [Chat.PeerAction]
+
+        var canCall: Bool {
+            moreActions.contains(.audioCall) || moreActions.contains(.videoCall)
+        }
     }
 
     /// What a chat row shows for its peer. Input and actions belong to the chat screen, so a

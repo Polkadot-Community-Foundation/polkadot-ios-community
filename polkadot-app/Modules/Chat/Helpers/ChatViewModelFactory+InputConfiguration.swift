@@ -4,7 +4,7 @@ import PolkadotUI
 
 extension ChatViewModelFactory {
     func makeInputConfiguration(
-        for metadata: ChatMetadata,
+        for metadata: MessageListMetadata,
         actions: ChatViewModelActions
     ) -> (any ChatInputViewConfigurationProtocol)? {
         switch metadata.peerMetadata.input {
@@ -69,12 +69,14 @@ private extension ChatViewModelFactory {
     }
 
     func makeOutgoingPendingRequestInputConfiguration(
-        for metadata: ChatMetadata
+        for metadata: ChatMetadata,
+        actions: ChatViewModelActions
     ) -> any ChatInputViewConfigurationProtocol {
         switch metadata.state {
         case .created:
             ChatRequestedBannerView.ViewModel(
-                username: metadata.peerMetadata.name
+                username: metadata.peerMetadata.name,
+                onCancel: actions.cancelChatRequest
             )
         case .pending:
             ChatRequestInProgressBannerView.ViewModel(

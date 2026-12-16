@@ -19,8 +19,8 @@ final class LeaveChatService {
 
     init(
         outboxService: ChatOutboxServicing,
-        allowanceCleanupService: AllowanceCleanupServicing,
-        signingConsentStore: ChatSigningConsentStoring,
+        removalCleanupService: ChatRemovalCleanupServicing,
+        callCoordinator: CallCoordinating,
         storageFacade: StorageFacadeProtocol = UserDataStorageFacade.shared
     ) {
         self.outboxService = outboxService
@@ -41,14 +41,6 @@ final class LeaveChatService {
                 filter: nil,
                 sortDescriptors: [],
                 mapper: AnyCoreDataMapper(ChatContactMapper())
-            )
-        )
-
-        removedChatRepository = AnyDataProviderRepository(
-            storageFacade.createRepository(
-                filter: nil,
-                sortDescriptors: [],
-                mapper: AnyCoreDataMapper(RemovedChatMapper())
             )
         )
     }

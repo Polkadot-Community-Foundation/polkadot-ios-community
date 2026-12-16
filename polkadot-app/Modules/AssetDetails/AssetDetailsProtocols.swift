@@ -74,8 +74,6 @@ protocol AssetDetailsInteractorOutputProtocol: AnyObject {
 protocol AssetDetailsWireframeProtocol: AlertPresentable, ErrorPresentable {
     func showTransfer(from view: ControllerBackedProtocol?, chainAsset: ChainAsset)
 
-    func showAddTokens(from view: ControllerBackedProtocol?)
-
     func showProduct(page: ProductPage)
 
     func showBackupSettings()
