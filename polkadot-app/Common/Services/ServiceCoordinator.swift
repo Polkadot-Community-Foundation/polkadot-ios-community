@@ -2,7 +2,6 @@ import Foundation
 import BackgroundExecution
 import Keystore_iOS
 import Operation_iOS
-import AssetExchange
 import NovaCrypto
 import CommonService
 import ExtrinsicService
@@ -39,6 +38,7 @@ protocol ServiceCoordinatorProtocol: DashboardServicesCoordinating {
     var chainStatusProvider: ChainStatusProviding { get }
     var truapiRuntimeProvider: TrUAPIHostRuntimeProviding { get }
     var durabilityRenewal: StatementDurabilityRenewing { get }
+    var chatRequestCancelService: ChatRequestCancelServicing { get }
 }
 
 final class ServiceCoordinator {
@@ -52,6 +52,7 @@ final class ServiceCoordinator {
     let productWorkerFacade: ProductWorkerFacade
     let callCoordinator: CallCoordinating
     let chatRequestCoordinator: ChatRequestCoordinatorServicing
+    let chatRequestCancelService: ChatRequestCancelServicing
     let attachmentUploadService: AttachmentUploadingServicing
     let attachmentDownloadService: AttachmentDownloadingServicing
     let coinageTransferMonitor: CoinageTransferMonitoring
@@ -96,6 +97,7 @@ final class ServiceCoordinator {
         productWorkerFacade: ProductWorkerFacade,
         callCoordinator: CallCoordinating,
         chatRequestCoordinator: ChatRequestCoordinatorServicing,
+        chatRequestCancelService: ChatRequestCancelServicing,
         attachmentUploadService: AttachmentUploadingServicing,
         attachmentDownloadService: AttachmentDownloadingServicing,
         coinageTransferMonitor: CoinageTransferMonitoring,
@@ -127,6 +129,7 @@ final class ServiceCoordinator {
         self.productWorkerFacade = productWorkerFacade
         self.callCoordinator = callCoordinator
         self.chatRequestCoordinator = chatRequestCoordinator
+        self.chatRequestCancelService = chatRequestCancelService
         self.attachmentUploadService = attachmentUploadService
         self.attachmentDownloadService = attachmentDownloadService
         self.coinageTransferMonitor = coinageTransferMonitor
@@ -162,10 +165,7 @@ extension ServiceCoordinator {
 
         // The dashboard is only reachable after onboarding cached the TLD, so built-in accounts
         // resolve synchronously here.
-        guard
-            let mainWallet = try? walletRepo.main(),
-            let depositWallet = try? walletRepo.depositWallet()
-        else {
+        guard let mainWallet = try? walletRepo.main() else {
             return nil
         }
 
@@ -279,11 +279,6 @@ extension ServiceCoordinator {
             let coinageServices = createCoinageServices(
                 allowanceManager: allowanceManagerFacade.smartContractManager
             ),
-            let depositService = createDepositService(
-                walletToFund: depositWallet,
-                walletToDeposit: depositWallet,
-                coinageService: coinageServices.coinageService
-            ),
             let mainChatEncryptorFactory = try? ChatEncryptionManager().makeEncryptorFactory(
                 ownEncryptionKeyId: Chat.Contact.Own.main().encryptionKeyId
             ),
@@ -305,7 +300,8 @@ extension ServiceCoordinator {
 
         let chatRequestServiceFactory = createChatRequestServiceFactory(
             notificationAllocator: notificationAllocator,
-            signingFallback: identitySigningFallback
+            signingFallback: identitySigningFallback,
+            allowanceCleanupService: allowanceManagerFacade.cleanupService
         )
         let durabilityRenewal = StatementDurabilityRenewalService(
             allowances: allowanceManagerFacade,
@@ -354,7 +350,10 @@ extension ServiceCoordinator {
 
         let notificationBadgeSyncService = NotificationBadgeSyncService(logger: logger)
 
-        let messageExpansionService = createCompactedMessageExpansionService(logger: logger)
+        let messageExpansionService = createCompactedMessageExpansionService(
+            inboxService: chatCoordinator.inboxService,
+            logger: logger
+        )
         let statementRenewalLoop = StatementRenewalLoop(
             durabilityRenewal: durabilityRenewal,
             backgroundExecutor: ConnectionRetainingExecutor(provider: ChainRegistryFacade.sharedRegistry)
@@ -408,6 +407,7 @@ extension ServiceCoordinator {
             productWorkerFacade: productWorkerFacade,
             callCoordinator: callCoordinator,
             chatRequestCoordinator: chatRequestCoordinator,
+            chatRequestCancelService: chatRequestServiceFactory,
             attachmentUploadService: attachmentUploadService,
             attachmentDownloadService: attachmentDownloadService,
             coinageTransferMonitor: coinageServices.transferMonitor,
@@ -475,7 +475,8 @@ private extension ServiceCoordinator {
 private extension ServiceCoordinator {
     static func createChatRequestServiceFactory(
         notificationAllocator: NotificationStatementAccountAllocating,
-        signingFallback: NonPrivateSigningFallbacking
+        signingFallback: NonPrivateSigningFallbacking,
+        allowanceCleanupService: AllowanceCleanupServicing
     ) -> ChatRequestServiceFactory {
         ChatRequestServiceFactory(
             remoteContactResolver: CompoundRemoteContactResolver(
@@ -487,7 +488,8 @@ private extension ServiceCoordinator {
             notificationAllocator: notificationAllocator,
             signingFallback: ForegroundConsentSigningFallback(base: signingFallback, activity: ApplicationActivity()),
             backgroundExecutor: ConnectionRetainingExecutor(provider: ChainRegistryFacade.sharedRegistry),
-            issueReporter: IssueReportingFacade.shared
+            issueReporter: IssueReportingFacade.shared,
+            allowanceCleanupService: allowanceCleanupService
         )
     }
 
@@ -524,54 +526,6 @@ private extension ServiceCoordinator {
 }
 
 private extension ServiceCoordinator {
-    static func createDepositService(
-        walletToFund: WalletManaging,
-        walletToDeposit: WalletManaging,
-        coinageService: CoinageServicing
-    ) -> DepositServiceProtocol? {
-        let logger: LoggerProtocol = Logger.shared
-
-        guard
-            let accountToFund = try? walletToFund.getMultiSigner().getAccountId() else {
-            logger.error("Missing or invalid public key id")
-            return nil
-        }
-
-        let stateMediatory = AssetsExchangeStateMediator()
-        let priceStore = AssetExchangePriceStore(
-            priceLocalSubscriptionFactory: PriceProviderFactory.shared,
-            chainRegistry: ChainRegistryFacade.sharedRegistry,
-            logger: logger
-        )
-
-        let assetExchangeFactory = AssetExchangeServiceFactory(
-            depositWallet: walletToDeposit,
-            accountToFund: accountToFund,
-            fundedAssetId: AppConfig.Assets.fundedAsset,
-            hydrationChainId: AppConfig.Chains.swappingChain,
-            ahChainId: AppConfig.Chains.fundingChain,
-            usdtChainId: AppConfig.Chains.usdtChain,
-            feePercentageBuffer: DepositServiceConstants.feeBufferPercentage,
-            chainRegistry: ChainRegistryFacade.sharedRegistry,
-            storageFacade: SubstrateDataStorageFacade.shared,
-            exchangesStateMediator: stateMediatory,
-            priceStore: priceStore,
-            configManager: FirebaseFacade.shared,
-            operationQueue: OperationManagerFacade.sharedDefaultQueue,
-            logger: logger
-        )
-
-        return try? DepositService(
-            assetExchangeFactory: assetExchangeFactory,
-            chainRegistry: ChainRegistryFacade.sharedRegistry,
-            priceStore: priceStore,
-            balanceTrackingFactory: BalanceTrackingFactory(),
-            coinageService: coinageService,
-            operationQueue: OperationManagerFacade.sharedDefaultQueue,
-            logger: logger
-        )
-    }
-
     private static func createBlockInfoProviders() -> [ChainConnectionTarget: BlockInfoProviding] {
         ChainConnectionTarget.allCases
             .reduce(into: [ChainConnectionTarget: BlockInfoProviding]()) { accumulator, target in

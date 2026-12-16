@@ -110,14 +110,6 @@ private final class StubRemoteConfig: RemoteConfigManaging, @unchecked Sendable 
         CompoundOperationWrapper.createWithError(NSError(domain: "unused", code: 0))
     }
 
-    func asyncWaitXcmTransfers<T: Decodable>() -> CompoundOperationWrapper<T> {
-        CompoundOperationWrapper.createWithError(NSError(domain: "unused", code: 0))
-    }
-
-    func asyncWaitXcmGeneralConfig<T: Decodable>() -> CompoundOperationWrapper<T> {
-        CompoundOperationWrapper.createWithError(NSError(domain: "unused", code: 0))
-    }
-
     func asyncWaitRemoteConfig() async throws -> RemoteAppConfig {
         RemoteAppConfig(
             identityBackendUrl: URL(string: "https://polkadot-app-stg.parity.io/"),
@@ -129,7 +121,8 @@ private final class StubRemoteConfig: RemoteConfigManaging, @unchecked Sendable 
             offrampUrl: nil,
             accountDataStoreContract: nil,
             paymentAsset: nil,
-            appSharingUrl: nil
+            appSharingUrl: nil,
+            coinagePrivacyConfig: nil
         )
     }
 

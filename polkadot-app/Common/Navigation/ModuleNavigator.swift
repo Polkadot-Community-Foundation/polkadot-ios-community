@@ -48,7 +48,7 @@ extension ModuleNavigator: ModuleNavigating {
             return
         }
 
-        PresentedPageDismissal.dismissingPresented(on: view, unless: Self.isPinnedPresentation) { [weak view] in
+        view.dismissPresented(unless: Self.isPinnedPresentation) { [weak view] in
             guard let view else {
                 return
             }

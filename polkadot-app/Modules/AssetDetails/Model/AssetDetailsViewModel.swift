@@ -23,7 +23,6 @@ protocol AssetDetailsViewModelProtocol: Observation.Observable {
     /// This installation's on-chain registration has not landed in the expected time (D4).
     var isUpdating: Bool { get set }
 
-    var onAddMoney: (() -> Void)? { get set }
     var onSendMoney: (() -> Void)? { get set }
     var onOpenBackupSettings: (() -> Void)? { get set }
 
@@ -43,7 +42,6 @@ class AssetDetailsViewModel: AssetDetailsViewModelProtocol {
     var showsRestoredBalanceHint: Bool = false
     var isUpdating: Bool = false
 
-    var onAddMoney: (() -> Void)?
     var onSendMoney: (() -> Void)?
     var onOpenBackupSettings: (() -> Void)?
 
