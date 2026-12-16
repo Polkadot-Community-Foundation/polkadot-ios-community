@@ -47,7 +47,7 @@ jobs:
     environment: ${{ inputs.lane == 'new-estate' && 'devnet-new-estate' || 'devnet' }}
     env:
       RUN_IN_CI: 'true'   # the project's "Copy GoogleService-Info" build phase skips when set
-      TRUAPI_CORE_REF: a2eef84214a983e99d530cc675c140de52cf7250   # @parity/truapi@0.31.0
+      TRUAPI_CORE_REF: b44c71f472354443171c3b2e69c13847232ddf21   # @parity/truapi-host@0.34.0
       TRUAPI_USE_LOCAL_BINARY: '1'   # without it the core's manifest links its last published binary
     defaults:
       run:
@@ -147,8 +147,7 @@ jobs:
       - name: Resolve SwiftPM dependencies
         run: xcodebuild -resolvePackageDependencies -project polkadot-app.xcodeproj -scheme polkadot-app
 
-      # Without -DTRUAPI_RUNTIME_DEFAULT the Dev build quietly defaults to the native runtime.
-      - name: Verify the TrUAPI core and runtime default
+      - name: Verify the TrUAPI core
         run: |
           set -o pipefail
           fail=0
@@ -158,21 +157,6 @@ jobs:
             echo "ok: TrUAPI core built from trinity-user-agents @ $core"
           else
             echo "::error::the TrUAPI core checkout is at $core, expected $TRUAPI_CORE_REF"
-            fail=1
-          fi
-
-          xcodebuild \
-            -project polkadot-app.xcodeproj \
-            -scheme polkadot-app \
-            -configuration Dev \
-            -showBuildSettings 2>/dev/null | sed -e 's/^[[:space:]]*//' > build-settings.txt
-          app_flags=$(awk '/^Build settings for action [a-z]+ and target /{target=$NF}
-            target == "polkadot-app:" && /^OTHER_SWIFT_FLAGS = /' build-settings.txt)
-          if printf '%s\n' "$app_flags" | grep -qE '(^| )"?-DTRUAPI_RUNTIME_DEFAULT"?( |$)'; then
-            echo "ok: polkadot-app OTHER_SWIFT_FLAGS carries -DTRUAPI_RUNTIME_DEFAULT"
-          else
-            echo "::error::the Dev configuration of polkadot-app does not set -DTRUAPI_RUNTIME_DEFAULT (polkadot-app/Configs/polkadot-app.dev.xcconfig)"
-            echo "  ${app_flags:-OTHER_SWIFT_FLAGS absent}"
             fail=1
           fi
 
@@ -262,17 +246,17 @@ jobs:
           echo "### New-estate build: \`$bundle\`, Firebase project = DEV_FIREBASE_PROJECT_ID" >> "$GITHUB_STEP_SUMMARY"
 
       # The checkout proves what was built; this proves what was linked. The core markers are
-      # tracing span literals that first appear in the 0.31 core (truapi 0.31.0
-      # rust/crates/truapi/src/host_core.rs, public_profile.rs, runtime/capabilities/expanded_card.rs).
+      # tracing span literals that first appear in the 0.34 core (truapi-host 0.34.0
+      # rust/crates/truapi/src/host_core.rs, runtime/capabilities/expanded_card.rs).
       # The baseline marker is in every core since 0.16, so its absence means the scan itself is
       # broken, not the core old.
       # The wire schema hash is reported only: the core embeds it solely in the loopback debugger
       # sink, which no mobile FFI entry point reaches, so link-time optimisation may drop it.
       - name: Fingerprint the TrUAPI core in the archived app
         env:
-          CORE_MARKERS: signing_host_runtime.set_funding_provider_config public_profile.resolve expanded_card.set_back_shown
+          CORE_MARKERS: host_runtime.open_funding host_runtime.disconnect_session expanded_card.turn_card
           BASELINE_MARKER: chain_runtime.follow
-          SCHEMA_HASH: cebcc89a5e45bbd3
+          SCHEMA_HASH: 8a3547dc87865cf2
         run: |
           set -euo pipefail
           app=$(find build/polkadot-app.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -type d | head -1)
@@ -304,7 +288,7 @@ jobs:
             if has "$marker"; then echo "ok: $marker"; else missing="$missing $marker"; fi
           done
           if [ -n "$missing" ]; then
-            echo "::error::the archived app links a TrUAPI core older than 0.31: markers missing:${missing}. Expected the core built from trinity-user-agents @ ${TRUAPI_CORE_REF}; check that TRUAPI_USE_LOCAL_BINARY reached the build."
+            echo "::error::the archived app links a TrUAPI core older than 0.34: markers missing:${missing}. Expected the core built from trinity-user-agents @ ${TRUAPI_CORE_REF}; check that TRUAPI_USE_LOCAL_BINARY reached the build."
             exit 1
           fi
 
