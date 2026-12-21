@@ -143,7 +143,7 @@ struct TrUAPIHostRuntimeProviderConfigTests {
     /// The core reads the build config and verifies the bundled descriptor
     /// under its link before it starts, so a stack the core refuses leaves the
     /// app with no runtime and no product can open.
-    @Test func runtimeStartsFromTheAssembledConfig() throws {
+    @Test func runtimeStartsFromTheAssembledConfig() async throws {
         let config = try TrUAPIHostRuntimeProvider.makeRuntimeConfig(
             secret: Data(repeating: 7, count: 32),
             liteUsername: nil,
@@ -151,7 +151,21 @@ struct TrUAPIHostRuntimeProviderConfigTests {
             deviceEncryptionKey: nil,
             materialsEnabled: true
         )
+        let bridge = makeHostBridge()
 
-        _ = try TrUAPIHostRuntime(bridge: makeHostBridge(), runtimeConfig: config)
+        // The initializer blocks its thread until the core has started, and the
+        // core waits on host callbacks that run as Swift tasks while it starts.
+        // On a cooperative thread that wait can hold the thread those tasks
+        // need, so the runtime is built on a dispatch thread instead.
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global().async {
+                do {
+                    _ = try TrUAPIHostRuntime(bridge: bridge, runtimeConfig: config)
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
     }
 }
