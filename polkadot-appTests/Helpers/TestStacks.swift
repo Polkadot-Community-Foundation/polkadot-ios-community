@@ -14,6 +14,14 @@ enum TestStacks {
             descriptor: contents(of: "paseo-next-v2")
         ))
     }
+
+    /// PCF Devnet, under the config the Dev build ships.
+    static func pcfDevnet() throws -> Stack {
+        try Stack.openBundled(stack: BundledStack(
+            config: contents(of: "pcf-devnet.build"),
+            descriptor: contents(of: "pcf-devnet")
+        ))
+    }
 }
 
 private extension TestStacks {

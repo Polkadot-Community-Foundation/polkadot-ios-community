@@ -246,8 +246,9 @@ jobs:
           echo "### New-estate build: \`$bundle\`, Firebase project = DEV_FIREBASE_PROJECT_ID" >> "$GITHUB_STEP_SUMMARY"
 
       # The checkout proves what was built; this proves what was linked. The core markers are
-      # tracing span literals that first appear in the 0.34 core (truapi-host 0.34.0
-      # rust/crates/truapi/src/host_core.rs, runtime/capabilities/expanded_card.rs).
+      # tracing span literals of the 0.34 core, all required. expanded_card.turn_card first
+      # appears in 0.34 (rust/crates/truapi/src/runtime/capabilities/expanded_card.rs), so it
+      # dates the core; the two host_runtime spans (host_core.rs) are in 0.33 as well.
       # The baseline marker is in every core since 0.16, so its absence means the scan itself is
       # broken, not the core old.
       # The wire schema hash is reported only: the core embeds it solely in the loopback debugger
