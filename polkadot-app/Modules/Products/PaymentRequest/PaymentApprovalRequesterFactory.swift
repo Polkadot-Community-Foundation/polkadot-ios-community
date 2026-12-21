@@ -5,7 +5,6 @@ import ChainRegistry
 enum PaymentApprovalRequesterFactory {
     static func create(
         router: ProductsRouting,
-        fundingProvider: FundingDomainProviding,
         paymentsSupport: PaymentsSupport?,
         chainRegistry: ChainRegistryProtocol
     ) -> PaymentApprovalRequesting {
@@ -22,10 +21,7 @@ enum PaymentApprovalRequesterFactory {
         return AuthenticatingPaymentApprovalRequester(
             gate: gate,
             authorizeDeviceOwner: { await authorizeDeviceOwner() },
-            wrapped: AutoAllowPaymentApprovalRequester(
-                allowedLabels: ProductAutoAllowList.labels(fundingProvider: fundingProvider),
-                wrapped: PaymentApprovalRequester(router: router)
-            )
+            wrapped: PaymentApprovalRequester(router: router)
         )
     }
 }

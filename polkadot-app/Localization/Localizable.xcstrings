@@ -1,17 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ ≈ %@" : {
-      "comment" : "A value showing the exchange rate between two currencies. The first argument is the first currency code. The second argument is the second currency code.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ ≈ %2$@"
-          }
-        }
-      }
-    },
     "%@: %@" : {
       "localizations" : {
         "en" : {
@@ -41,7 +30,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "We're still setting up payments. You can keep using them, but settlement will be delayed until setup is finished."
+            "value" : "We're still setting up payments. You can keep using them, but they'll take longer to settle until setup is finished."
           }
         }
       }
@@ -53,7 +42,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Payments backup"
+            "value" : "Payments Backup"
           }
         }
       }
@@ -89,13 +78,10 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In progress"
+            "value" : "In Progress"
           }
         }
       }
-    },
-    "≈ %@" : {
-      "comment" : "A label displaying the fee amount."
     },
     "account.create.option.manual" : {
       "extractionState" : "manual",
@@ -1843,50 +1829,6 @@
         }
       }
     },
-    "identity.card.scan.qr.hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show this QR code to anyone who wants to add you as a contact or send you %@"
-          }
-        }
-      }
-    },
-    "identity.card.scan.qr.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scan with a Camera"
-          }
-        }
-      }
-    },
-    "identity.card.share.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hey! I’m using the Polkadot app to chat. It’s private and easy to use. Download it at %1$@ and add me. My username is %2$@."
-          }
-        }
-      }
-    },
-    "identity.card.share.message.no.link" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hey! I’m using the Polkadot app to chat. It’s private and easy to use. Add me. My username is %@."
-          }
-        }
-      }
-    },
     "leave.chat.action" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1986,112 +1928,13 @@
         }
       }
     },
-    "leave.chat.action" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Leave chat"
-          }
-        }
-      }
-    },
-    "leave.chat.delete" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete"
-          }
-        }
-      }
-    },
-    "leave.chat.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Are you sure you want to leave the chat with %1$(username)@"
-          }
-        }
-      }
-    },
-    "leave.chat.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Leave chat?"
-          }
-        }
-      }
-    },
-    "linkedDevices.deviceDetails.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Device Details"
-          }
-        }
-      }
-    },
-    "linkedDevices.deviceDetails.today" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Today"
-          }
-        }
-      }
-    },
-    "linkedDevices.deviceDetails.unknownDevice" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown Device"
-          }
-        }
-      }
-    },
-    "linkedDevices.deviceDetails.yesterday" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yesterday"
-          }
-        }
-      }
-    },
-    "linkedDevices.empty.footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your phone approves all devices.\nNo one can access your account\nwithout your permission"
-          }
-        }
-      }
-    },
     "linkedDevices.empty.howItWorks" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How it works"
+            "value" : "How It Works"
           }
         }
       }
@@ -2124,7 +1967,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Link a new device"
+            "value" : "Link a New Device"
           }
         }
       }
@@ -2169,7 +2012,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LAPTOP / DESKTOP"
+            "value" : "LAPTOP OR DESKTOP"
           }
         }
       }
@@ -2191,7 +2034,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Something went wrong. Please try again."
+            "value" : "Something went wrong. Try again."
           }
         }
       }
@@ -2213,7 +2056,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Message details"
+            "value" : "Message Details"
           }
         }
       }
@@ -2292,7 +2135,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Too large message: %1$(actualSize)@ maxSize: %2$(maxSize)@ "
+            "value" : "This message is too large (%1$(actualSize)@). The limit is %2$(maxSize)@."
           }
         }
       }
@@ -2303,7 +2146,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Result submission failed"
+            "value" : "Couldn't send the result"
           }
         }
       }
@@ -2358,18 +2201,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No more device slots available."
-          }
-        }
-      }
-    },
-    "polkadot.sign.in.no.slots.available" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Please, try again in %1$(time)@"
+            "value" : "You've reached the device limit. Remove one to add another."
           }
         }
       }
@@ -2380,7 +2212,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Something went wrong. Please try again."
+            "value" : "Something went wrong. Try again."
           }
         }
       }
@@ -2402,7 +2234,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type username or wallet address"
+            "value" : "Type username"
           }
         }
       }
@@ -2435,7 +2267,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recovering Polkadot account"
+            "value" : "Restoring your account"
           }
         }
       }
@@ -2627,6 +2459,227 @@
         }
       }
     },
+    "root.init.failure.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "root.init.failure.chains.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We're working on a fix."
+          }
+        }
+      }
+    },
+    "root.init.failure.chains.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chains configuration is broken"
+          }
+        }
+      }
+    },
+    "root.init.failure.config.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We're working on a fix."
+          }
+        }
+      }
+    },
+    "root.init.failure.config.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuration is broken"
+          }
+        }
+      }
+    },
+    "root.init.failure.connectivity.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your connection. We'll try again automatically."
+          }
+        }
+      }
+    },
+    "root.init.failure.connectivity.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet connection"
+          }
+        }
+      }
+    },
+    "root.init.failure.tld.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We're working on a fix."
+          }
+        }
+      }
+    },
+    "root.init.failure.tld.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hub configuration failed"
+          }
+        }
+      }
+    },
+    "root.init.failure.unknown.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something went wrong. Try again."
+          }
+        }
+      }
+    },
+    "root.init.failure.unknown.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup couldn't finish"
+          }
+        }
+      }
+    },
+    "root.init.loading.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is taking longer than usual"
+          }
+        }
+      }
+    },
+    "searchAccount.peerLeft.subtitle" : {
+      "comment" : "Subtitle on a wallet send row whose chat the peer left; the row is disabled",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left the chat"
+          }
+        }
+      }
+    },
+    "searchAccount.selfTransfer.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bank account or crypto wallet"
+          }
+        }
+      }
+    },
+    "searchAccount.selfTransfer.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to Yourself"
+          }
+        }
+      }
+    },
+    "searchContact.noRecentSearches" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Recent Searches"
+          }
+        }
+      }
+    },
+    "searchContact.NoSuchUsername" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Results for\n“%1$(username)@”"
+          }
+        }
+      }
+    },
+    "searchContact.recent.chats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent Chats"
+          }
+        }
+      }
+    },
+    "secret.recovery.reveal.captured" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop screen recording or mirroring to reveal the recovery phrase"
+          }
+        }
+      }
+    },
+    "secret.recovery.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never share the recovery phrase. Anyone who has your recovery phrase can access your account."
+          }
+        }
+      }
+    },
     "secret.recovery.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2781,6 +2834,17 @@
         }
       }
     },
+    "settings.cell.docklet.auto.hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-hide docklet"
+          }
+        }
+      }
+    },
     "settings.cell.legal.support" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2803,18 +2867,6 @@
         }
       }
     },
-    "settings.cell.payments.backup" : {
-      "comment" : "Settings row showing the installation's on-chain backup status",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Payments Backup"
-          }
-        }
-      }
-    },
     "settings.cell.privacy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2832,7 +2884,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tab Bar Labels"
+            "value" : "Tab bar labels"
           }
         }
       }
@@ -2866,42 +2918,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings"
-          }
-        }
-      }
-    },
-    "settings.payments.backup.status.completed" : {
-      "comment" : "Payments backup status once the registration is final",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Completed"
-          }
-        }
-      }
-    },
-    "settings.payments.backup.status.delayed" : {
-      "comment" : "Payments backup status when the registration did not land in the expected time",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delayed"
-          }
-        }
-      }
-    },
-    "settings.payments.backup.status.registering" : {
-      "comment" : "Payments backup status while the registration is being submitted",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Progress"
           }
         }
       }
@@ -3739,6 +3755,17 @@
         }
       }
     },
+    "wallet.main.backToPocket" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to Pocket"
+          }
+        }
+      }
+    },
     "wallet.main.purse" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3768,72 +3795,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terms"
-          }
-        }
-      }
-    },
-    "address.copied" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Address copied"
-          }
-        }
-      }
-    },
-    "identity.card.scan.qr.hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show this QR to someone who wants to add you as a contact or send you %@"
-          }
-        }
-      }
-    },
-    "identity.card.scan.qr.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scan with a camera"
-          }
-        }
-      }
-    },
-    "identity.card.share.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hey! I’m using the Polkadot app for chat. It’s private and easy to use. Download it at %1$@ and add me – my username is %2$@."
-          }
-        }
-      }
-    },
-    "identity.card.share.message.no.link" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hey! I’m using the Polkadot app for chat. It’s private and easy to use. Add me – my username is %@."
-          }
-        }
-      }
-    },
-    "wallet.main.idCard" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ID card"
           }
         }
       }

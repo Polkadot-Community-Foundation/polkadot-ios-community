@@ -12,6 +12,7 @@ public struct DSButton: View {
     private let trailingIcon: ImageResource?
     private let expands: Bool
     private let horizontalPadding: CGFloat?
+    private let isLoading: Bool
     private let action: () -> Void
 
     public init(
@@ -23,6 +24,7 @@ public struct DSButton: View {
         trailingIcon: ImageResource? = nil,
         expands: Bool = false,
         horizontalPadding: CGFloat? = nil,
+        isLoading: Bool = false,
         action: @escaping () -> Void
     ) {
         title = String(localized: localized)
@@ -33,6 +35,7 @@ public struct DSButton: View {
         self.trailingIcon = trailingIcon
         self.expands = expands
         self.horizontalPadding = horizontalPadding
+        self.isLoading = isLoading
         self.action = action
     }
 
@@ -45,6 +48,7 @@ public struct DSButton: View {
         trailingIcon: ImageResource? = nil,
         expands: Bool = false,
         horizontalPadding: CGFloat? = nil,
+        isLoading: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -55,23 +59,29 @@ public struct DSButton: View {
         self.trailingIcon = trailingIcon
         self.expands = expands
         self.horizontalPadding = horizontalPadding
+        self.isLoading = isLoading
         self.action = action
     }
 
     public var body: some View {
         Button(action: action) {
             HStack(spacing: DSSpacings.small) {
-                if let leadingIcon {
-                    icon(leadingIcon)
-                }
-                Text(title)
-                if let trailingIcon {
-                    icon(trailingIcon)
+                if isLoading {
+                    ProgressView().tint(.fgPrimaryInverted)
+                } else {
+                    if let leadingIcon {
+                        icon(leadingIcon)
+                    }
+                    Text(title)
+                    if let trailingIcon {
+                        icon(trailingIcon)
+                    }
                 }
             }
             .frame(maxWidth: expands ? .infinity : nil)
         }
         .buttonStyle(.ds(style: style, shape: shape, size: size, horizontalPadding: horizontalPadding))
+        .disabled(isLoading)
     }
 
     private func icon(_ resource: ImageResource) -> some View {

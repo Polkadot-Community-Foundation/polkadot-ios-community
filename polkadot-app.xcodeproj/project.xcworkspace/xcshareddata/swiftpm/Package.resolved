@@ -1,5 +1,5 @@
 {
-  "originHash" : "2353d07834210276ef0efe3c75d163d663baa569c93b5b5ab067d78e622f3aaf",
+  "originHash" : "8bcc48d64bbbf9d68efebaf3beebbae40814756411217befc352d0f88e416133",
   "pins" : [
     {
       "identity" : "abseil-cpp-binary",
@@ -161,15 +161,6 @@
       "state" : {
         "revision" : "0be208810d2e8b90fcd2464d1816723b47819fe7",
         "version" : "5.2.0"
-      }
-    },
-    {
-      "identity" : "hydra-math-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/novasamatech/hydra-math-swift",
-      "state" : {
-        "revision" : "52c6a9882721751254b0615892c289e08f0ce663",
-        "version" : "0.4.1"
       }
     },
     {

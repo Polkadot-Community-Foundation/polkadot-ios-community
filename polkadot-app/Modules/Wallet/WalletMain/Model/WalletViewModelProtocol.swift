@@ -11,29 +11,32 @@ enum CollectiblesPeek: Equatable {
 
 protocol WalletViewModelProtocol: AnyObject, Observation.Observable {
     var assetDetailsViewModel: AssetDetailsViewModel { get set }
-    var identityDetailsViewModel: IdentityDetailsViewModel? { get set }
     var isCollectiblesAvailable: Bool { get set }
     var pocketCards: [PocketCardViewModel] { get set }
     var pocketCardFrames: [PocketCardKey: CGRect] { get set }
     var openItem: PocketItem? { get set }
     var openPocketCardOffset: CGSize { get set }
-    var isPocketCleared: Bool { get set }
+    var pocketClearance: CGFloat { get set }
     var collectiblesPeek: CollectiblesPeek { get set }
     var balanceCardFrame: CGRect { get set }
     var collectiblesFrame: CGRect { get set }
 
     var onBalance: (() -> Void)? { get set }
-    var onIdentity: (() -> Void)? { get set }
     var onCollectibles: (() -> Void)? { get set }
+    var onCollectiblesPress: ((Bool) -> Void)? { get set }
     var onOpenPocketCard: ((PocketCardViewModel) -> Void)? { get set }
     var onRemovePocketCard: ((PocketCardViewModel) -> Void)? { get set }
+}
+
+extension WalletViewModelProtocol {
+    var isPocketCleared: Bool {
+        pocketClearance > 0
+    }
 }
 
 @Observable
 class WalletViewModel: WalletViewModelProtocol {
     var assetDetailsViewModel: AssetDetailsViewModel = .init()
-    /// The native identity card, drawn only by a build whose Pocket pins no Humanity card.
-    var identityDetailsViewModel: IdentityDetailsViewModel?
     var isCollectiblesAvailable: Bool = false
     var pocketCards: [PocketCardViewModel] = []
     /// Where each card is in the window, for its screen to fly from. Read on
@@ -43,8 +46,8 @@ class WalletViewModel: WalletViewModelProtocol {
     /// How far the open card is drawn from its slot. The Pocket draws the card
     /// while it flies, so it keeps its place in the stack.
     var openPocketCardOffset: CGSize = .zero
-    /// Whether the rest of the Pocket has cleared away for the open card.
-    var isPocketCleared = false
+    /// How far the rest of the Pocket has cleared away for the open card: 0 at rest, 1 cleared.
+    var pocketClearance: CGFloat = 0
     var collectiblesPeek: CollectiblesPeek = .resting
     /// Where the Balance card is in the window, for its screen to fly from. Read on demand, so moving it never
     /// redraws the Pocket.
@@ -54,8 +57,8 @@ class WalletViewModel: WalletViewModelProtocol {
     @ObservationIgnored var collectiblesFrame: CGRect = .zero
 
     var onBalance: (() -> Void)?
-    var onIdentity: (() -> Void)?
     var onCollectibles: (() -> Void)?
+    var onCollectiblesPress: ((Bool) -> Void)?
     var onOpenPocketCard: ((PocketCardViewModel) -> Void)?
     var onRemovePocketCard: ((PocketCardViewModel) -> Void)?
 }

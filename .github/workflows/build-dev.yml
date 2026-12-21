@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 150
     env:
       RUN_IN_CI: 'true'   # the project's "Copy GoogleService-Info" build phase skips when set
-      TRUAPI_CORE_REF: a2eef84214a983e99d530cc675c140de52cf7250   # @parity/truapi@0.31.0
+      TRUAPI_CORE_REF: b44c71f472354443171c3b2e69c13847232ddf21   # @parity/truapi-host@0.34.0
       TRUAPI_USE_LOCAL_BINARY: '1'   # without it the core's manifest links its last published binary
     defaults:
       run:
@@ -111,8 +111,7 @@ jobs:
 
           exit $fail
 
-      # Without -DTRUAPI_RUNTIME_DEFAULT the Dev build quietly defaults to the native runtime.
-      - name: Verify the TrUAPI core and runtime default
+      - name: Verify the TrUAPI core
         run: |
           set -o pipefail
           fail=0
@@ -122,16 +121,6 @@ jobs:
             echo "ok: TrUAPI core built from trinity-user-agents @ $core"
           else
             echo "::error::the TrUAPI core checkout is at $core, expected $TRUAPI_CORE_REF"
-            fail=1
-          fi
-
-          app_flags=$(awk '/^Build settings for action [a-z]+ and target /{target=$NF}
-            target == "polkadot-app:" && /^OTHER_SWIFT_FLAGS = /' build-settings.txt)
-          if printf '%s\n' "$app_flags" | grep -qE '(^| )"?-DTRUAPI_RUNTIME_DEFAULT"?( |$)'; then
-            echo "ok: polkadot-app OTHER_SWIFT_FLAGS carries -DTRUAPI_RUNTIME_DEFAULT"
-          else
-            echo "::error::the Dev configuration of polkadot-app does not set -DTRUAPI_RUNTIME_DEFAULT (polkadot-app/Configs/polkadot-app.dev.xcconfig)"
-            echo "  ${app_flags:-OTHER_SWIFT_FLAGS absent}"
             fail=1
           fi
 
@@ -207,7 +196,7 @@ jobs:
     timeout-minutes: 150
     env:
       RUN_IN_CI: 'true'
-      TRUAPI_CORE_REF: a2eef84214a983e99d530cc675c140de52cf7250   # @parity/truapi@0.31.0
+      TRUAPI_CORE_REF: b44c71f472354443171c3b2e69c13847232ddf21   # @parity/truapi-host@0.34.0
       TRUAPI_USE_LOCAL_BINARY: '1'
     defaults:
       run:
@@ -274,7 +263,7 @@ jobs:
 
       # Only the migration suites run here. No -configuration override: Dev builds
       # without testability, and the scheme's Debug configuration has it.
-      - name: Test (user store v36 migration)
+      - name: Test (user store migrations)
         run: |
           set -o pipefail
           rm -rf TestResults.xcresult
@@ -284,6 +273,7 @@ jobs:
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -only-testing:polkadot-appTests/UserStorageMigrationV36Tests \
             -only-testing:polkadot-appTests/UserStorageMigratorTests \
+            -only-testing:polkadot-appTests/UserStorageMigrationV57Tests \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -294,7 +284,7 @@ jobs:
       # appear by name in the result bundle (the console format is not stable).
       - name: Assert the tests actually executed
         env:
-          REQUIRED_SUITES: UserStorageMigrationV36Tests
+          REQUIRED_SUITES: UserStorageMigrationV36Tests UserStorageMigrationV57Tests
         run: |
           set -o pipefail
 

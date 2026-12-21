@@ -47,6 +47,22 @@ struct LeaveChatServiceTests {
         #expect(try await !consentStore().hasConsent(for: peerAccountId))
     }
 
+    @Test func leavingEndsCallWithThatPeer() async throws {
+        try await insertContact()
+        let callCoordinator = SpyCallCoordinator()
+
+        try await makeService(callCoordinator: callCoordinator).leaveChat(.init(
+            peer: .person(makeContact()),
+            message: nil,
+            unreadDisplayMessageCount: 0,
+            hasIncomingReaction: false,
+            createdAt: nil,
+            roomMetadata: nil
+        ))
+
+        #expect(callCoordinator.endedPeers == [peerAccountId])
+    }
+
     /// A product room leaves the device the way a chat with a person does: the room and the
     /// messages it holds go, with nothing to send since the product reads its own room list. The
     /// product goes with its last room, or its worker would boot again only to recreate the room.

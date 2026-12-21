@@ -44,11 +44,12 @@ public struct AssetDetailsBalanceCard: View {
 
                     Spacer()
 
+                    // Hidden rather than removed: a label inserted on collapse appears at its final
+                    // place and does not travel with the card.
                     if let balance = viewModel.balance {
                         DSAmount(amount: balance, symbol: viewModel.symbol, typography: .titleLarge)
                             .foregroundStyle(Color.fgStaticWhite)
                             .opacity(isExpanded ? 0 : 1)
-                            .animation(.easeInOut, value: isExpanded)
                             .accessibilityHidden(isExpanded)
                             .accessibilityId(AccessibilityID.Wallet.cashCardBalance)
                     }

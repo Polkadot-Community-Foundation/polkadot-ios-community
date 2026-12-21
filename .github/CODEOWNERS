@@ -36,34 +36,32 @@
 /Packages/UIDependencies @sergkononenko @veljkovranic
 /Packages/XcmDefinition @ERussel @veljkovranic
 
-/polkadot-app/AppConfig @ERussel @sergkononenko
-/polkadot-app/Common @ERussel @sergkononenko
-/polkadot-app/Configs @ERussel @sergkononenko
-/polkadot-app/Modules/AssetDetails @sergkononenko
-/polkadot-app/Modules/Chat @ERussel
-/polkadot-app/Modules/ChatAttachments @ERussel
-/polkadot-app/Modules/ChatCall @ERussel
-/polkadot-app/Modules/ChatRequestList @ERussel
-/polkadot-app/Modules/ChatWithPlayers @sergkononenko @ERussel
-/polkadot-app/Modules/ClaimUsername @sergkononenko
-/polkadot-app/Modules/Coinage @sergkononenko
-/polkadot-app/Modules/ContactsList @sergkononenko
-/polkadot-app/Modules/Deposit @sergkononenko @ERussel
-/polkadot-app/Modules/IdentityDetails @sergkononenko @ERussel
-/polkadot-app/Modules/IncomingChatRequest @ERussel
-/polkadot-app/Modules/LocalAuth @sergkononenko @ERussel
-/polkadot-app/Modules/MainTabBar @sergkononenko @ERussel
-/polkadot-app/Modules/Onboarding @sergkononenko
-/polkadot-app/Modules/PolkadotSignIn @ERussel
-/polkadot-app/Modules/Products @ERussel
-/polkadot-app/Modules/Root @ERussel @sergkononenko
-/polkadot-app/Modules/SearchAccount @sergkononenko
-/polkadot-app/Modules/SearchContact @sergkononenko
-/polkadot-app/Modules/SelectToken @sergkononenko
-/polkadot-app/Modules/Settings @sergkononenko
-/polkadot-app/Modules/SPA @ERussel
-/polkadot-app/Modules/SPAMoreActions @ERussel
-/polkadot-app/Modules/TransactionResult @sergkononenko
-/polkadot-app/Modules/TransferAmount @sergkononenko
-/polkadot-app/Modules/URLHandling @sergkononenko @ERussel
-/polkadot-app/Modules/Wallet @sergkononenko @ERussel
+/polkadot-app/AppConfig @ERussel @sergkononenko @veljkovranic
+/polkadot-app/Common @ERussel @sergkononenko @veljkovranic
+/polkadot-app/Configs @ERussel @sergkononenko @veljkovranic
+/polkadot-app/Modules/AssetDetails @sergkononenko @veljkovranic
+/polkadot-app/Modules/Chat @ERussel @veljkovranic
+/polkadot-app/Modules/ChatAttachments @ERussel @veljkovranic
+/polkadot-app/Modules/ChatCall @ERussel @veljkovranic
+/polkadot-app/Modules/ChatRequestList @ERussel @veljkovranic
+/polkadot-app/Modules/ChatWithPlayers @sergkononenko @ERussel @veljkovranic
+/polkadot-app/Modules/ClaimUsername @sergkononenko @veljkovranic
+/polkadot-app/Modules/Coinage @sergkononenko @veljkovranic
+/polkadot-app/Modules/ContactsList @sergkononenko @veljkovranic
+/polkadot-app/Modules/IdentityDetails @sergkononenko @ERussel @veljkovranic
+/polkadot-app/Modules/IncomingChatRequest @ERussel @veljkovranic
+/polkadot-app/Modules/LocalAuth @sergkononenko @ERussel @veljkovranic
+/polkadot-app/Modules/MainTabBar @sergkononenko @ERussel @veljkovranic
+/polkadot-app/Modules/Onboarding @sergkononenko @veljkovranic
+/polkadot-app/Modules/PolkadotSignIn @ERussel @veljkovranic
+/polkadot-app/Modules/Products @ERussel @veljkovranic
+/polkadot-app/Modules/Root @ERussel @sergkononenko @veljkovranic
+/polkadot-app/Modules/SearchAccount @sergkononenko @veljkovranic
+/polkadot-app/Modules/SearchContact @sergkononenko @veljkovranic
+/polkadot-app/Modules/Settings @sergkononenko @veljkovranic
+/polkadot-app/Modules/SPA @ERussel @veljkovranic
+/polkadot-app/Modules/SPAMoreActions @ERussel @veljkovranic
+/polkadot-app/Modules/TransactionResult @sergkononenko @veljkovranic
+/polkadot-app/Modules/TransferAmount @sergkononenko @veljkovranic
+/polkadot-app/Modules/URLHandling @sergkononenko @ERussel @veljkovranic
+/polkadot-app/Modules/Wallet @sergkononenko @ERussel @veljkovranic

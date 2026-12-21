@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import Products
+import TrUAPIHost
 @testable import polkadot_app
 
 @Suite("AuthenticatingPaymentApprovalRequester")
@@ -24,15 +25,15 @@ struct AuthenticatingPaymentApprovalRequesterTests {
         gate: Bool,
         authorized: Bool,
         expected: PaymentApprovalDecision
-    ) async {
+    ) async throws {
         let requester = AuthenticatingPaymentApprovalRequester(
             gate: PaymentConfirmationGateStub(requiresAuthentication: gate),
             authorizeDeviceOwner: { authorized },
             wrapped: PaymentApprovalRequesterStub(decision: wrapped)
         )
 
-        let decision = await requester.requestApproval(
-            productId: "shop.dot",
+        let decision = try await requester.requestApproval(
+            productId: ProductId("shop.dot"),
             amount: 100,
             destination: Data(repeating: 7, count: 32)
         )

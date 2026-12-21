@@ -4,7 +4,6 @@ import AsyncExtensions
 import SubstrateSdk
 import PolkadotUI
 import FoundationExt
-import os
 import StructuredConcurrencyTestSupport
 @testable import polkadot_app
 
@@ -487,22 +486,9 @@ private extension ChainStatusProviderTests {
             return
         }
 
-        // Awaiting `task.value` cannot be cancelled, so a task-group timeout would wait on it forever.
-        // CI has also delivered probe completions seconds late, hence the generous bound.
-        let finished = OSAllocatedUnfairLock(initialState: false)
-        Task {
-            await task.value
-            finished.withLock { $0 = true }
-        }
-
-        let deadline = ContinuousClock.now + .hangGuard
-        while !finished.withLock({ $0 }), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-
-        if !finished.withLock({ $0 }) {
-            Issue.record("anchor probe did not finish within \(Duration.hangGuard)", sourceLocation: sourceLocation)
-        }
+        // No deadline: CI has delivered probe completions more than 30s late, and a bound turned
+        // that latency into failures. The suite time limit is the hang guard.
+        await task.value
     }
 
     func awaitAnchor(

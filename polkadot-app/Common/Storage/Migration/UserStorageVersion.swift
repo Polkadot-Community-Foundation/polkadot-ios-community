@@ -18,8 +18,6 @@ enum UserStorageVersion: String, CaseIterable {
     case version50 = "UserDataModel50"
     case version51 = "UserDataModel51"
     case version52 = "UserDataModel52"
-    case version53 = "UserDataModel53"
-    case version54 = "UserDataModel54"
     /// `polkadot-ios-community` is filling the same sequence, and the tree
     /// under `hosts/ios` is a snapshot of it, so a refresh can bring a version
     /// of its own under this name. That conflicts on the file, which is where
@@ -29,9 +27,16 @@ enum UserStorageVersion: String, CaseIterable {
     /// entities rather than by the name of the version, so two models sharing
     /// this name and differing in what they hold leave a migrated device with
     /// no model it matches, which ends in the migrator's `fatalError`.
+    case version53 = "UserDataModel53"
+    case version54 = "UserDataModel54"
     case version55 = "UserDataModel55"
     case version56 = "UserDataModel56"
     case version57 = "UserDataModel57"
+    case version58 = "UserDataModel58"
+    case version59 = "UserDataModel59"
+    case version60 = "UserDataModel60"
+    case version61 = "UserDataModel61"
+    case version62 = "UserDataModel62"
 
     // swiftlint:disable:next cyclomatic_complexity
     func nextVersion() -> UserStorageVersion? {
@@ -71,6 +76,16 @@ enum UserStorageVersion: String, CaseIterable {
         case .version56:
             .version57
         case .version57:
+            .version58
+        case .version58:
+            .version59
+        case .version59:
+            .version60
+        case .version60:
+            .version61
+        case .version61:
+            .version62
+        case .version62:
             nil
         }
     }

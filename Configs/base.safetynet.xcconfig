@@ -17,5 +17,9 @@ APP_NAME        = $(BRAND_DISPLAY_NAME)
 APP_MAIN_BUNDLE = $(BRAND_BUNDLE_ROOT).safety
 DEEPLINK        = $(BRAND_DEEPLINK)safety
 
+// The build config this build ships, relative to the repository root. The "Bundle Trinity stacks"
+// build phase copies it and the descriptor it names into the app. A value passed to xcodebuild wins.
+TRINITY_STACK_BUILD_CONFIG = stacks/nightly.build.json
+
 // Overridden where the registered App Group is not derived from the bundle id.
 APP_GROUP       = group.$(APP_MAIN_BUNDLE)
